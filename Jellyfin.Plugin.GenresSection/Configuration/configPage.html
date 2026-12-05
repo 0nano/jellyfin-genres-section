@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    <title>Genres Section</title>
+</head>
+<body>
+    <div id="GenresSectionConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox">
+        <div data-role="content">
+            <div class="content-primary">
+                <style>
+                    #GenresSectionConfigPage .gs-genre-row { display: flex; flex-wrap: wrap; gap: .5em; align-items: center; padding: .6em .8em; margin-bottom: .5em; border-radius: .3em; background: rgba(128, 128, 128, .12); }
+                    #GenresSectionConfigPage .gs-genre-row input[type=text] { min-width: 0; padding: .5em; border-radius: .2em; border: 1px solid rgba(128, 128, 128, .4); background: rgba(0, 0, 0, .25); color: inherit; font: inherit; }
+                    #GenresSectionConfigPage .gs-genre-name { flex: 0 1 12em; }
+                    #GenresSectionConfigPage .gs-genre-pattern { flex: 1 1 22em; }
+                    #GenresSectionConfigPage .gs-genre-row button { min-width: 2.4em; padding: .35em .6em; margin: 0; }
+                    #GenresSectionConfigPage .gs-genre-matches { flex-basis: 100%; font-size: .85em; opacity: .8; }
+                    #GenresSectionConfigPage .gs-genre-matches.gs-empty { color: #e6a23c; }
+                    #GenresSectionConfigPage .gs-toolbar { display: flex; flex-wrap: wrap; gap: .5em; margin: .8em 0 1.2em; }
+                    #GenresSectionConfigPage .gs-toolbar button { margin: 0; }
+                    #GenresSectionConfigPage .gs-unmatched { font-size: .9em; opacity: .85; }
+                    #GenresSectionConfigPage .gs-chip { display: inline-block; padding: .15em .55em; margin: .15em; border-radius: 1em; background: rgba(128, 128, 128, .25); cursor: pointer; }
+                </style>
+                <form id="GenresSectionConfigForm">
+                    <h2 class="sectionTitle">Section « Genres » de la page d'accueil</h2>
+
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="ShowSection" name="ShowSection" type="checkbox" is="emby-checkbox" />
+                            <span>Afficher la section sur la page d'accueil</span>
+                        </label>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="SectionTitle">Titre de la section</label>
+                        <input id="SectionTitle" name="SectionTitle" type="text" is="emby-input" />
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="SectionPosition">Position de la section</label>
+                        <input id="SectionPosition" name="SectionPosition" type="number" is="emby-input" min="0" max="50" />
+                        <div class="fieldDescription">0 = tout en haut, 1 = après la première section, etc. Fonctionne avec la page d'accueil standard comme avec Home Screen Sections.</div>
+                    </div>
+                    <div class="checkboxContainer">
+                        <label class="emby-checkbox-label">
+                            <input id="IncludeMovies" name="IncludeMovies" type="checkbox" is="emby-checkbox" />
+                            <span>Inclure les films</span>
+                        </label>
+                    </div>
+                    <div class="checkboxContainer">
+                        <label class="emby-checkbox-label">
+                            <input id="IncludeSeries" name="IncludeSeries" type="checkbox" is="emby-checkbox" />
+                            <span>Inclure les séries</span>
+                        </label>
+                    </div>
+                    <div class="checkboxContainer">
+                        <label class="emby-checkbox-label">
+                            <input id="HideEmptyGenres" name="HideEmptyGenres" type="checkbox" is="emby-checkbox" />
+                            <span>Masquer les genres sans film ni série</span>
+                        </label>
+                    </div>
+                    <div class="checkboxContainer">
+                        <label class="emby-checkbox-label">
+                            <input id="ShowItemCount" name="ShowItemCount" type="checkbox" is="emby-checkbox" />
+                            <span>Afficher le nombre de films / séries sur les cartes</span>
+                        </label>
+                    </div>
+                    <div class="selectContainer">
+                        <label class="selectLabel" for="BackdropMode">Image d'arrière-plan des cartes</label>
+                        <select is="emby-select" id="BackdropMode" name="BackdropMode" class="emby-select-withcolor emby-select">
+                            <option value="Random">Un film / une série au hasard</option>
+                            <option value="Latest">Le dernier ajouté</option>
+                            <option value="TopRated">Le mieux noté</option>
+                        </select>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="PatternSeparator">Séparateur des variantes</label>
+                        <input id="PatternSeparator" name="PatternSeparator" type="text" is="emby-input" maxlength="5" />
+                        <div class="fieldDescription">Caractère séparant les variantes d'un genre dans un pattern (par défaut « ; »).</div>
+                    </div>
+
+                    <h2 class="sectionTitle">Genres</h2>
+                    <div class="fieldDescription">
+                        Chaque genre est relié aux films et séries dont les métadonnées contiennent l'une des variantes du pattern
+                        (ex. <code>Science Fiction;Science-Fiction;Sci-Fi;SF</code>). La comparaison ignore majuscules, accents,
+                        tirets et ponctuation ; <code>*</code> sert de joker (ex. <code>*fiction*</code>).
+                    </div>
+                    <div id="GenresList"></div>
+                    <div class="gs-toolbar">
+                        <button is="emby-button" type="button" id="AddGenre" class="raised emby-button"><span>Ajouter un genre</span></button>
+                        <button is="emby-button" type="button" id="AnalyzeGenres" class="raised emby-button"><span>Analyser les médiathèques</span></button>
+                        <button is="emby-button" type="button" id="ResetGenres" class="raised emby-button"><span>Restaurer les genres par défaut</span></button>
+                    </div>
+                    <div id="UnmatchedGenres" class="gs-unmatched"></div>
+
+                    <div>
+                        <button is="emby-button" type="submit" class="raised button-submit block emby-button">
+                            <span>Enregistrer</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        <script type="text/javascript">
+            var GenresSectionConfig = {
+                pluginUniqueId: 'ddd64aee-7d8e-4b63-b69f-6d0bf9fd0a2c'
+            };
+
+            (function () {
+                var page = document.querySelector('#GenresSectionConfigPage');
+                var list = page.querySelector('#GenresList');
+
+                function addGenreRow(genre) {
+                    var row = document.createElement('div');
+                    row.className = 'gs-genre-row';
+                    row.setAttribute('data-genre-id', genre.Id || '');
+
+                    var enabledLabel = document.createElement('label');
+                    enabledLabel.title = 'Afficher ce genre';
+                    var enabled = document.createElement('input');
+                    enabled.type = 'checkbox';
+                    enabled.className = 'gs-genre-enabled';
+                    enabled.checked = genre.Enabled !== false;
+                    enabledLabel.appendChild(enabled);
+
+                    var name = document.createElement('input');
+                    name.type = 'text';
+                    name.className = 'gs-genre-name';
+                    name.placeholder = 'Nom affiché';
+                    name.value = genre.Name || '';
+
+                    var pattern = document.createElement('input');
+                    pattern.type = 'text';
+                    pattern.className = 'gs-genre-pattern';
+                    pattern.placeholder = 'Variante 1;Variante 2;…';
+                    pattern.value = genre.Pattern || '';
+
+                    function button(text, title, cls, handler) {
+                        var b = document.createElement('button');
+                        b.type = 'button';
+                        b.className = 'raised emby-button ' + cls;
+                        b.title = title;
+                        b.textContent = text;
+                        b.addEventListener('click', handler);
+                        return b;
+                    }
+
+                    var up = button('▲', 'Monter', 'gs-genre-up', function () {
+                        if (row.previousElementSibling) { list.insertBefore(row, row.previousElementSibling); }
+                    });
+                    var down = button('▼', 'Descendre', 'gs-genre-down', function () {
+                        if (row.nextElementSibling) { list.insertBefore(row.nextElementSibling, row); }
+                    });
+                    var remove = button('✕', 'Retirer ce genre', 'gs-genre-remove', function () {
+                        row.parentNode.removeChild(row);
+                    });
+
+                    var matches = document.createElement('div');
+                    matches.className = 'gs-genre-matches';
+
+                    row.appendChild(enabledLabel);
+                    row.appendChild(name);
+                    row.appendChild(pattern);
+                    row.appendChild(up);
+                    row.appendChild(down);
+                    row.appendChild(remove);
+                    row.appendChild(matches);
+                    list.appendChild(row);
+                    return row;
+                }
+
+                function renderGenres(genres) {
+                    list.innerHTML = '';
+                    (genres || []).forEach(addGenreRow);
+                    page.querySelector('#UnmatchedGenres').innerHTML = '';
+                }
+
+                function readGenres() {
+                    var genres = [];
+                    list.querySelectorAll('.gs-genre-row').forEach(function (row) {
+                        var name = row.querySelector('.gs-genre-name').value.trim();
+                        var pattern = row.querySelector('.gs-genre-pattern').value.trim();
+                        if (!name && !pattern) {
+                            return;
+                        }
+                        genres.push({
+                            Id: row.getAttribute('data-genre-id') || '',
+                            Name: name,
+                            Pattern: pattern || name,
+                            Enabled: row.querySelector('.gs-genre-enabled').checked
+                        });
+                    });
+                    return genres;
+                }
+
+                function analyze() {
+                    var genres = readGenres();
+                    Dashboard.showLoadingMsg();
+                    ApiClient.ajax({
+                        type: 'POST',
+                        url: ApiClient.getUrl('GenresSection/Analyze'),
+                        data: JSON.stringify({ Genres: genres, Separator: page.querySelector('#PatternSeparator').value }),
+                        contentType: 'application/json',
+                        dataType: 'json'
+                    }).then(function (result) {
+                        var rows = Array.prototype.filter.call(list.querySelectorAll('.gs-genre-row'), function (row) {
+                            return row.querySelector('.gs-genre-name').value.trim() || row.querySelector('.gs-genre-pattern').value.trim();
+                        });
+                        rows.forEach(function (row, i) {
+                            var entry = result.Genres[i];
+                            var target = row.querySelector('.gs-genre-matches');
+                            if (!entry || !entry.Matched.length) {
+                                target.textContent = 'Aucun genre correspondant dans les médiathèques.';
+                                target.classList.add('gs-empty');
+                            } else {
+                                target.textContent = 'Genres reliés : ' + entry.Matched.join(', ');
+                                target.classList.remove('gs-empty');
+                            }
+                        });
+                        var unmatched = page.querySelector('#UnmatchedGenres');
+                        unmatched.innerHTML = '';
+                        var title = document.createElement('p');
+                        title.textContent = result.Unmatched.length
+                            ? 'Genres présents dans vos médiathèques et reliés à aucune carte (cliquer pour créer une carte) :'
+                            : 'Tous les genres de vos médiathèques sont reliés à une carte.';
+                        unmatched.appendChild(title);
+                        result.Unmatched.forEach(function (genreName) {
+                            var chip = document.createElement('span');
+                            chip.className = 'gs-chip';
+                            chip.textContent = genreName;
+                            chip.addEventListener('click', function () {
+                                addGenreRow({ Name: genreName, Pattern: genreName, Enabled: true });
+                                chip.parentNode.removeChild(chip);
+                            });
+                            unmatched.appendChild(chip);
+                        });
+                        Dashboard.hideLoadingMsg();
+                    }, function () {
+                        Dashboard.hideLoadingMsg();
+                        Dashboard.alert('L\'analyse des médiathèques a échoué.');
+                    });
+                }
+
+                page.querySelector('#AddGenre').addEventListener('click', function () {
+                    var row = addGenreRow({ Name: '', Pattern: '', Enabled: true });
+                    row.querySelector('.gs-genre-name').focus();
+                });
+                page.querySelector('#AnalyzeGenres').addEventListener('click', analyze);
+                page.querySelector('#ResetGenres').addEventListener('click', function () {
+                    ApiClient.getJSON(ApiClient.getUrl('GenresSection/DefaultGenres')).then(renderGenres);
+                });
+
+                page.addEventListener('pageshow', function () {
+                    Dashboard.showLoadingMsg();
+                    ApiClient.getPluginConfiguration(GenresSectionConfig.pluginUniqueId).then(function (config) {
+                        page.querySelector('#ShowSection').checked = config.ShowSection;
+                        page.querySelector('#SectionTitle').value = config.SectionTitle || '';
+                        page.querySelector('#SectionPosition').value = config.SectionPosition;
+                        page.querySelector('#IncludeMovies').checked = config.IncludeMovies;
+                        page.querySelector('#IncludeSeries').checked = config.IncludeSeries;
+                        page.querySelector('#HideEmptyGenres').checked = config.HideEmptyGenres;
+                        page.querySelector('#ShowItemCount').checked = config.ShowItemCount;
+                        page.querySelector('#BackdropMode').value = config.BackdropMode;
+                        page.querySelector('#PatternSeparator').value = config.PatternSeparator || ';';
+                        renderGenres(config.Genres);
+                        Dashboard.hideLoadingMsg();
+                    });
+                });
+
+                page.querySelector('#GenresSectionConfigForm').addEventListener('submit', function (e) {
+                    Dashboard.showLoadingMsg();
+                    ApiClient.getPluginConfiguration(GenresSectionConfig.pluginUniqueId).then(function (config) {
+                        config.ShowSection = page.querySelector('#ShowSection').checked;
+                        config.SectionTitle = page.querySelector('#SectionTitle').value;
+                        config.SectionPosition = parseInt(page.querySelector('#SectionPosition').value, 10) || 0;
+                        config.IncludeMovies = page.querySelector('#IncludeMovies').checked;
+                        config.IncludeSeries = page.querySelector('#IncludeSeries').checked;
+                        config.HideEmptyGenres = page.querySelector('#HideEmptyGenres').checked;
+                        config.ShowItemCount = page.querySelector('#ShowItemCount').checked;
+                        config.BackdropMode = page.querySelector('#BackdropMode').value;
+                        config.PatternSeparator = page.querySelector('#PatternSeparator').value || ';';
+                        config.Genres = readGenres();
+                        ApiClient.updatePluginConfiguration(GenresSectionConfig.pluginUniqueId, config).then(function (result) {
+                            Dashboard.processPluginConfigurationUpdateResult(result);
+                        });
+                    });
+
+                    e.preventDefault();
+                    return false;
+                });
+            })();
+        </script>
+    </div>
+</body>
+</html>
