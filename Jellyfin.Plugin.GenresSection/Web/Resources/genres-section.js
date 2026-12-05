@@ -252,7 +252,7 @@
             }
             event.preventDefault();
             rememberAuth(api);
-            window.location.href = link.href;
+            window.GenresSectionPlugin.navigate(link.href);
         });
 
         return link;
@@ -418,6 +418,9 @@
         renderSection: renderSection,
         ensureSection: ensureSection,
         formatCounts: formatCounts,
+        navigate: function (url) {
+            window.location.href = url;
+        },
         clearCache: function () {
             state.cache = null;
             state.loading = null;

@@ -305,7 +305,7 @@
         });
 
         if (!auth) {
-            window.location.replace(basePath + '/web/#/login');
+            exported.redirect(basePath + '/web/#/login');
             return Promise.resolve();
         }
         if (!genreId) {
@@ -328,7 +328,7 @@
                 } catch (e) {
                     // ignore
                 }
-                window.location.replace(basePath + '/web/#/login');
+                exported.redirect(basePath + '/web/#/login');
                 return null;
             }
             if (response.status === 404) {
@@ -356,7 +356,10 @@
         });
     }
 
-    window.GenresSectionGenrePage = {
+    var exported = {
+        redirect: function (url) {
+            window.location.replace(url);
+        },
         getBasePath: getBasePath,
         getAuth: getAuth,
         sortItems: sortItems,
@@ -366,6 +369,7 @@
         render: render,
         load: load
     };
+    window.GenresSectionGenrePage = exported;
 
     if (!window.GenresSectionGenrePageNoAutoStart) {
         load();
