@@ -1,0 +1,11 @@
+{
+  "name": "jellyfin-genres-section-e2e",
+  "private": true,
+  "description": "End-to-end tests of the Genres Section plugin on a real Jellyfin server (Docker)",
+  "scripts": {
+    "test": "./run.sh all"
+  },
+  "devDependencies": {
+    "playwright": "^1.63.0"
+  }
+}
