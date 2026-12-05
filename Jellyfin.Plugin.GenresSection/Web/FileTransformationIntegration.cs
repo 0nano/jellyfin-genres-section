@@ -18,6 +18,11 @@ public static class FileTransformationIntegration
     /// </summary>
     public const string TransformationId = "9b4d0e8a-53d6-4c4f-9a43-0c9f3d6c1e21";
 
+    /// <summary>
+    /// The file name pattern registered in File Transformation (the key shared with the other plugins patching index.html).
+    /// </summary>
+    public const string FileNamePattern = "index.html";
+
     private static volatile bool _isRegistered;
 
     /// <summary>
@@ -35,7 +40,11 @@ public static class FileTransformationIntegration
         return System.Text.Json.JsonSerializer.Serialize(new
         {
             id = TransformationId,
-            fileNamePattern = "index.html",
+            // File Transformation runs a single pipeline per file: the one whose key equals the path, otherwise the first
+            // key matching it as a regular expression. Other plugins (Home Screen Sections...) register "index.html", so the
+            // same key must be used to share their pipeline. As a regular expression it also matches web client chunks
+            // such as "session-login-index-html.xxxx.chunk.js": ScriptInjector leaves anything but an HTML document untouched.
+            fileNamePattern = FileNamePattern,
             callbackAssembly = callbackType.Assembly.FullName,
             callbackClass = callbackType.FullName,
             callbackMethod = nameof(ScriptInjector.TransformIndexHtml)

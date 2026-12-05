@@ -26,11 +26,21 @@ public class ScriptInjectorTests
     }
 
     [Fact]
-    public void Inject_WithoutHeadUsesBodyOrAppends()
+    public void Inject_WithoutHeadUsesBody()
     {
-        Assert.Contains("client.js", ScriptInjector.Inject("<body></body>"), StringComparison.Ordinal);
-        Assert.EndsWith("</body>", ScriptInjector.Inject("<body></body>"), StringComparison.Ordinal);
-        Assert.StartsWith("<p>x</p><link", ScriptInjector.Inject("<p>x</p>"), StringComparison.Ordinal);
+        var result = ScriptInjector.Inject("<html><body></body></html>");
+        Assert.Contains("client.js", result, StringComparison.Ordinal);
+        Assert.EndsWith("</body></html>", result, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("<p>x</p>")]
+    // A web client chunk that embeds an HTML page in a string (e.g. session-login-index-html.xxx.chunk.js).
+    [InlineData("\"use strict\";(self.webpackChunk=self.webpackChunk||[]).push([[17244],{1:function(t,e){e.default='<div id=\"loginPage\"></div></body>'}}]);")]
+    [InlineData("body { color: red; } /* </head> */")]
+    public void Inject_LeavesNonHtmlDocumentsUntouched(string content)
+    {
+        Assert.Equal(content, ScriptInjector.Inject(content));
     }
 
     [Theory]

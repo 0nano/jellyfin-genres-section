@@ -56,14 +56,27 @@ public static class ScriptInjector
             return html ?? string.Empty;
         }
 
-        var tags = BuildTags(version);
+        // Only a real HTML document is modified: anything else (a script, a style sheet...) is returned untouched.
         var index = html.LastIndexOf("</head>", StringComparison.OrdinalIgnoreCase);
         if (index < 0)
         {
             index = html.LastIndexOf("</body>", StringComparison.OrdinalIgnoreCase);
         }
 
-        return index < 0 ? html + tags : html.Insert(index, tags);
+        if (index < 0 || !LooksLikeHtmlDocument(html))
+        {
+            return html;
+        }
+
+        return html.Insert(index, BuildTags(version));
+    }
+
+    private static bool LooksLikeHtmlDocument(string content)
+    {
+        var start = content.AsSpan().TrimStart();
+        return start.StartsWith("<!doctype html", StringComparison.OrdinalIgnoreCase)
+            || start.StartsWith("<html", StringComparison.OrdinalIgnoreCase)
+            || start.StartsWith("<head", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

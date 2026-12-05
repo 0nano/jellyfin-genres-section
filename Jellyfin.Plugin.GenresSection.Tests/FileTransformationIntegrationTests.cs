@@ -81,8 +81,11 @@ public sealed class FileTransformationIntegrationTests : IDisposable
         Assert.Contains(ScriptInjector.Marker, transformed, StringComparison.Ordinal);
         Assert.Contains("../GenresSection/client.js", transformed, StringComparison.Ordinal);
 
-        // Other files are not touched.
+        // Other files are not touched, even those whose name contains "index.html"-like text.
         Assert.Equal("x", Invoke("Apply", "main.jellyfin.bundle.js", "x"));
+        const string Chunk = "e.default='<div id=\"loginPage\"></div></head></body>';";
+        Assert.Equal(Chunk, Invoke("Apply", "session-login-index-html.748f2ea433c30fd200a8.chunk.js", Chunk));
+        Assert.Equal(Chunk, Invoke("Apply", "index.html.map", Chunk));
     }
 
     [Fact]
