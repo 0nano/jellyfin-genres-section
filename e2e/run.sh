@@ -146,5 +146,10 @@ if [ "$SCENARIO" = "hss" ]; then
     node "$E2E/jellyfin.js" wait
 fi
 
+if [ "${SKIP_TESTS:-0}" = "1" ]; then
+    echo "==> Server ready on http://localhost:$PORT (SKIP_TESTS=1)"
+    exit 0
+fi
+
 echo "==> Running the end-to-end tests ($SCENARIO)"
 node --test --test-concurrency=1 "$E2E/e2e.test.js"

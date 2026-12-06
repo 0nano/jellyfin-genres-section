@@ -125,7 +125,7 @@ test('home page: the section is shown with its cards', async () => {
         assert.ok(titles.includes('Horreur'));
         assert.ok(titles.includes('Science-Fiction'));
         assert.ok(!titles.includes('Aventure'));
-        const image = await page.$eval('.genresSection-card[data-genre-id="horreur"] .genresSection-cardImage', (e) => e.style.backgroundImage);
+        const image = await page.$eval('.genresSection-card[data-genre-id="horreur"] .cardImageContainer', (e) => e.style.backgroundImage);
         assert.match(image, /\/Items\/[0-9a-f]+\/Images\/(Backdrop|Thumb|Primary)/);
 
         if (SCENARIO === 'hss') {
@@ -145,6 +145,29 @@ test('home page: the section is shown with its cards', async () => {
         });
         assert.equal(position, 1);
         assert.equal(await page.locator('.genresSectionPlugin').count(), 1);
+
+        // The cards have the size of the 16:9 cards of the other sections ("My media"), with the scroller and scroll
+        // buttons of the web client.
+        const sizes = await page.evaluate(() => {
+            const size = (el) => {
+                const r = el.querySelector('.cardScalable').getBoundingClientRect();
+                return { width: Math.round(r.width), height: Math.round(r.height) };
+            };
+            const ours = document.querySelector('#indexPage:not(.hide) .genresSectionPlugin .card');
+            const native = Array.from(document.querySelectorAll('#indexPage:not(.hide) #homeTab .sections .card.overflowBackdropCard'))
+                .find((card) => !card.closest('.genresSectionPlugin'));
+            const section = document.querySelector('#indexPage:not(.hide) .genresSectionPlugin');
+            return {
+                ours: size(ours),
+                native: size(native),
+                upgraded: section.querySelector('.genresSection-scroller').classList.contains('emby-scroller'),
+                buttons: section.querySelectorAll('.emby-scrollbuttons').length
+            };
+        });
+        assert.ok(sizes.ours.width > 100, JSON.stringify(sizes));
+        assert.deepEqual(sizes.ours, sizes.native);
+        assert.equal(sizes.upgraded, true);
+        assert.equal(sizes.buttons, 1);
         await page.screenshot({ path: path.join(OUTPUT, 'home.png') });
         assert.deepEqual(errors, []);
     } finally {

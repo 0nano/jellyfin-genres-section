@@ -1,131 +1,27 @@
-/* Genres Section - home page section */
-.genresSectionPlugin {
-    margin-bottom: 1.8em;
-}
-
-.genresSectionPlugin .genresSection-wrapper {
-    position: relative;
-}
-
-.genresSectionPlugin .genresSection-scroller {
-    display: flex;
-    gap: 0.8em;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scroll-behavior: smooth;
-    scrollbar-width: none;
-    padding-top: 0.4em;
-    padding-bottom: 0.6em;
-}
-
-.genresSectionPlugin .genresSection-scroller::-webkit-scrollbar {
-    display: none;
-}
+/*
+ * Genres Section - home page section.
+ *
+ * The cards use the classes of the web client ("card overflowBackdropCard", "cardBox", "cardScalable",
+ * "cardPadder-overflowBackdrop", "cardImageContainer", "cardText"...) and the section uses its "emby-scroller":
+ * sizes, spacing, hover effect and scroll buttons are those of the other home sections. This file only holds what
+ * the web client does not provide.
+ */
 
 .genresSectionPlugin .genresSection-card {
-    position: relative;
-    flex: 0 0 auto;
-    width: 17em;
-    max-width: 70vw;
-    aspect-ratio: 16 / 9;
-    border-radius: 0.5em;
-    overflow: hidden;
-    color: #fff;
-    text-decoration: none;
-    background: #1c1c1c;
-    box-shadow: 0 0.2em 0.6em rgba(0, 0, 0, 0.35);
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
-    outline: none;
-}
-
-.genresSectionPlugin .genresSection-card:hover,
-.genresSectionPlugin .genresSection-card:focus {
-    transform: scale(1.04);
-    box-shadow: 0 0.4em 1em rgba(0, 0, 0, 0.5), 0 0 0 0.15em #00a4dc;
-}
-
-.genresSectionPlugin .genresSection-cardImage {
-    position: absolute;
-    inset: 0;
-    background-size: cover;
-    background-position: center;
-}
-
-.genresSectionPlugin .genresSection-cardImage-empty {
-    background: linear-gradient(135deg, #00a4dc 0%, #aa5cc3 100%);
-}
-
-.genresSectionPlugin .genresSection-cardOverlay {
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(180deg, rgba(0, 0, 0, 0.05) 0%, rgba(0, 0, 0, 0.35) 45%, rgba(0, 0, 0, 0.85) 100%);
-}
-
-.genresSectionPlugin .genresSection-cardText {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    padding: 0.7em 0.9em;
-    display: flex;
-    flex-direction: column;
-    gap: 0.15em;
-    text-shadow: 0 0.1em 0.3em rgba(0, 0, 0, 0.8);
-}
-
-.genresSectionPlugin .genresSection-cardName {
-    font-size: 1.35em;
-    font-weight: 600;
-    line-height: 1.15;
-}
-
-.genresSectionPlugin .genresSection-cardCount {
-    font-size: 0.85em;
-    opacity: 0.85;
-}
-
-.genresSectionPlugin .genresSection-scrollButton {
-    position: absolute;
-    top: 50%;
-    z-index: 2;
-    transform: translateY(-50%);
-    width: 2.4em;
-    height: 2.4em;
-    border: 0;
-    border-radius: 50%;
-    background: rgba(0, 0, 0, 0.6);
-    color: #fff;
     cursor: pointer;
-    display: none;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
 }
 
-.genresSectionPlugin .genresSection-scrollButton-left {
-    left: 0.3em;
+.genresSectionPlugin .genresSection-cardLink {
+    text-decoration: none;
 }
 
-.genresSectionPlugin .genresSection-scrollButton-right {
-    right: 0.3em;
+/* Fallback when the scroller is not upgraded by the web client (custom element unavailable). */
+.genresSectionPlugin .genresSection-scroller:not(.emby-scroller) {
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: thin;
 }
 
-@media (hover: hover) and (pointer: fine) {
-    .genresSectionPlugin .genresSection-wrapper:hover .genresSection-scrollButton {
-        display: flex;
-    }
-}
-
-.layout-tv .genresSectionPlugin .genresSection-scrollButton {
-    display: none !important;
-}
-
-@media (max-width: 50em) {
-    .genresSectionPlugin .genresSection-card {
-        width: 13em;
-    }
-
-    .genresSectionPlugin .genresSection-cardName {
-        font-size: 1.15em;
-    }
+.genresSectionPlugin .genresSection-scroller:not(.emby-scroller) > .genresSection-items {
+    white-space: nowrap;
 }

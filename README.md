@@ -12,6 +12,9 @@ L'extension est construite sur le [modèle officiel d'extension Jellyfin](https:
 ## Fonctionnalités
 
 - Section de cartes de genres sur l'accueil, à une position configurable parmi les sections existantes.
+- Cartes construites avec les composants de jellyfin-web (`card overflowBackdropCard`, `cardBox`, `cardScalable`,
+  `cardPadder-overflowBackdrop`, `cardText`, `emby-scroller`, `emby-itemscontainer`) : même taille, même effet au
+  survol et mêmes boutons de défilement que les autres sections 16:9 de l'accueil, quelle que soit la taille de l'écran.
 - Image de fond tirée d'un film ou d'une série du genre (fond, vignette ou affiche), choisie au hasard, la plus récente ou
   la mieux notée.
 - Nombre de films et de séries affiché sur chaque carte (optionnel).
