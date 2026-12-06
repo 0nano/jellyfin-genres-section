@@ -124,15 +124,16 @@
     }
 
     /**
-     * Puts the section at the wanted position. Home Screen Sections orders its sections with the CSS "order"
-     * property of a flex container: in that case the section copies the order of the section it precedes.
+     * Computes where the section goes: before the section currently at the wanted position, otherwise after the last
+     * section. Home Screen Sections orders its sections with the CSS "order" property of a flex container: in that
+     * case the section copies the order of the section it precedes.
      */
-    function placeSection(container, section, position) {
+    function computePlacement(container, section, position) {
         var others = [];
         var usesOrder = false;
         for (var i = 0; i < container.children.length; i++) {
             var child = container.children[i];
-            if (isRealSection(child)) {
+            if (child !== section && isRealSection(child)) {
                 var order = readOrder(child);
                 if (order !== null) {
                     usesOrder = true;
@@ -149,35 +150,63 @@
 
         position = Math.max(0, position | 0);
         var target = position < others.length ? others[position] : null;
-
-        if (usesOrder) {
-            var wantedOrder;
-            if (target) {
-                wantedOrder = target.order;
-            } else {
-                wantedOrder = others.length ? others[others.length - 1].order : 0;
-            }
-            if (readOrder(section) !== wantedOrder) {
-                section.style.order = String(wantedOrder);
-            }
-        } else if (section.style.order) {
-            section.style.order = '';
-        }
-
+        var last = others.length ? others[others.length - 1] : null;
+        var placement = { before: null, after: null, order: null };
         if (target) {
-            if (section.nextElementSibling !== target.element) {
-                container.insertBefore(section, target.element);
-            }
-        } else {
-            var last = others.length ? others[others.length - 1].element : null;
-            if (last) {
-                if (last.nextElementSibling !== section) {
-                    container.insertBefore(section, last.nextElementSibling);
-                }
-            } else if (section.parentNode !== container) {
-                container.appendChild(section);
-            }
+            placement.before = target.element;
+        } else if (last) {
+            placement.after = last.element;
         }
+        if (usesOrder) {
+            placement.order = target ? target.order : (last ? last.order : 0);
+        }
+        return placement;
+    }
+
+    /**
+     * Whether the section is already in the container at the place computed by computePlacement.
+     */
+    function isPlaced(container, section, placement) {
+        if (section.parentNode !== container) {
+            return false;
+        }
+        if (placement.before) {
+            return section.nextElementSibling === placement.before;
+        }
+        if (placement.after) {
+            return placement.after.nextElementSibling === section;
+        }
+        return true;
+    }
+
+    /**
+     * Puts the section at the wanted position. The CSS order (Home Screen Sections) is updated in place; the element is
+     * only inserted or moved when it is not at the right place. Returns true when the element was inserted or moved.
+     *
+     * Note: once connected, the section holds an "emby-scroller" of the web client, which does not support being moved
+     * (it would add its scroll buttons again): ensureSection replaces a misplaced section instead of moving it.
+     */
+    function placeSection(container, section, position) {
+        var placement = computePlacement(container, section, position);
+        if (placement.order === null) {
+            if (section.style.order) {
+                section.style.order = '';
+            }
+        } else if (readOrder(section) !== placement.order) {
+            section.style.order = String(placement.order);
+        }
+
+        if (isPlaced(container, section, placement)) {
+            return false;
+        }
+        if (placement.before) {
+            container.insertBefore(section, placement.before);
+        } else if (placement.after) {
+            container.insertBefore(section, placement.after.nextElementSibling);
+        } else {
+            container.appendChild(section);
+        }
+        return true;
     }
 
     function getImageUrl(api, image) {
@@ -208,45 +237,67 @@
         }
     }
 
+    /**
+     * Builds a card with the markup and classes of the cards of the web client (cardBuilder): "overflowBackdropCard"
+     * cards have the size of the other 16:9 cards of the home page (My media, Continue watching...), whatever the
+     * screen size, and get the same hover effect and text style.
+     */
     function createCard(api, card, showCount) {
+        var element = document.createElement('div');
+        element.className = 'card overflowBackdropCard card-hoverable genresSection-card';
+        element.setAttribute('data-genre-id', card.Id);
+
+        var box = document.createElement('div');
+        box.className = 'cardBox cardBox-bottompadded';
+        element.appendChild(box);
+
+        var scalable = document.createElement('div');
+        scalable.className = 'cardScalable';
+        box.appendChild(scalable);
+
+        var url = getImageUrl(api, card.Image);
+        var padder = document.createElement('div');
+        padder.className = 'cardPadder cardPadder-overflowBackdrop';
+        if (!url) {
+            // Same placeholder as the web client when an item has no image.
+            padder.innerHTML = '<span class="cardImageIcon material-icons theaters" aria-hidden="true"></span>';
+        }
+        scalable.appendChild(padder);
+
         var link = document.createElement('a');
-        link.className = 'genresSection-card';
-        link.setAttribute('data-genre-id', card.Id);
+        link.className = 'cardImageContainer coveredImage cardContent genresSection-cardLink';
         link.href = getGenrePageUrl(api, card);
         link.title = card.Name;
-
-        var image = document.createElement('div');
-        image.className = 'genresSection-cardImage';
-        var url = getImageUrl(api, card.Image);
+        link.setAttribute('aria-label', card.Name);
         if (url) {
-            image.style.backgroundImage = 'url("' + url.replace(/"/g, '%22') + '")';
+            link.style.backgroundImage = 'url("' + url.replace(/"/g, '%22') + '")';
         } else {
-            image.classList.add('genresSection-cardImage-empty');
+            link.classList.add('defaultCardBackground', 'defaultCardBackground' + ((hashCode(card.Id) % 5) + 1));
         }
-        link.appendChild(image);
+        scalable.appendChild(link);
 
-        var overlay = document.createElement('div');
-        overlay.className = 'genresSection-cardOverlay';
-        link.appendChild(overlay);
+        var name = document.createElement('div');
+        name.className = 'cardText cardTextCentered cardText-first genresSection-cardName';
+        var bdi = document.createElement('bdi');
+        bdi.textContent = card.Name;
+        name.appendChild(bdi);
+        box.appendChild(name);
 
-        var text = document.createElement('div');
-        text.className = 'genresSection-cardText';
-        var name = document.createElement('span');
-        name.className = 'genresSection-cardName';
-        name.textContent = card.Name;
-        text.appendChild(name);
         if (showCount) {
             var counts = formatCounts(card);
+            var count = document.createElement('div');
+            count.className = 'cardText cardTextCentered cardText-secondary genresSection-cardCount';
+            var countBdi = document.createElement('bdi');
+            // Keeps the height of the card constant, like the web client does with empty lines.
+            countBdi.innerHTML = '&nbsp;';
             if (counts) {
-                var count = document.createElement('span');
-                count.className = 'genresSection-cardCount';
-                count.textContent = counts;
-                text.appendChild(count);
+                countBdi.textContent = counts;
             }
+            count.appendChild(countBdi);
+            box.appendChild(count);
         }
-        link.appendChild(text);
 
-        link.addEventListener('click', function (event) {
+        element.addEventListener('click', function (event) {
             if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) {
                 return;
             }
@@ -255,24 +306,25 @@
             window.GenresSectionPlugin.navigate(link.href);
         });
 
-        return link;
+        return element;
     }
 
-    function createScrollButton(direction, scroller) {
-        var button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'genresSection-scrollButton genresSection-scrollButton-' + direction;
-        button.setAttribute('aria-label', direction === 'left' ? '<' : '>');
-        button.innerHTML = '<span class="material-icons" aria-hidden="true">' + (direction === 'left' ? 'chevron_left' : 'chevron_right') + '</span>';
-        button.addEventListener('click', function () {
-            var amount = Math.max(200, scroller.clientWidth * 0.8);
-            scroller.scrollBy({ left: direction === 'left' ? -amount : amount, behavior: 'smooth' });
-        });
-        return button;
+    function hashCode(value) {
+        var hash = 0;
+        value = String(value || '');
+        for (var i = 0; i < value.length; i++) {
+            hash = ((hash << 5) - hash + value.charCodeAt(i)) | 0;
+        }
+        return Math.abs(hash);
     }
 
     /**
-     * Builds the DOM of the section.
+     * Builds the DOM of the section, like the sections of the home page: title, then an "emby-scroller" holding an
+     * "emby-itemscontainer" (itemsContainer scrollSlider) of cards. They are created by the HTML parser so that the web
+     * client upgrades them (custom elements): the scroller adds its own scroll buttons, and the home page can pause and
+     * resume the items container like those of its own sections. The genre cards are not library items: the context
+     * menu and the multi-selection of the items container are disabled. Without the custom elements, the CSS falls
+     * back on a native horizontal scroll.
      */
     function renderSection(api, data) {
         var section = document.createElement('div');
@@ -287,17 +339,16 @@
         titleContainer.appendChild(title);
         section.appendChild(titleContainer);
 
-        var wrapper = document.createElement('div');
-        wrapper.className = 'genresSection-wrapper';
-        var scroller = document.createElement('div');
-        scroller.className = 'genresSection-scroller padded-left padded-right';
+        var holder = document.createElement('div');
+        holder.innerHTML = '<div is="emby-scroller" class="padded-top-focusscale padded-bottom-focusscale genresSection-scroller"'
+            + ' data-centerfocus="true"><div is="emby-itemscontainer" class="itemsContainer scrollSlider focuscontainer-x genresSection-items"'
+            + ' data-multiselect="false" data-contextmenu="false"></div></div>';
+        var scroller = holder.firstChild;
+        var slider = scroller.firstChild;
         for (var i = 0; i < data.Genres.length; i++) {
-            scroller.appendChild(createCard(api, data.Genres[i], data.ShowItemCount));
+            slider.appendChild(createCard(api, data.Genres[i], data.ShowItemCount));
         }
-        wrapper.appendChild(createScrollButton('left', scroller));
-        wrapper.appendChild(scroller);
-        wrapper.appendChild(createScrollButton('right', scroller));
-        section.appendChild(wrapper);
+        section.appendChild(scroller);
         return section;
     }
 
@@ -311,6 +362,10 @@
             return state.loading.promise;
         }
         var promise = api.getJSON(api.getUrl('GenresSection/Section')).then(function (data) {
+            if (data) {
+                // Fingerprint of the content: the section is rebuilt only when it changes.
+                data.__version = hashCode(JSON.stringify(data));
+            }
             state.cache = { userId: userId, time: Date.now(), data: data };
             state.loading = null;
             return data;
@@ -356,7 +411,10 @@
                 }
                 return false;
             }
-            if (section && section.getAttribute('data-user-id') !== userId) {
+            if (section && (section.getAttribute('data-user-id') !== userId
+                || section.getAttribute('data-version') !== String(data.__version)
+                || !isPlaced(current, section, computePlacement(current, section, data.Position)))) {
+                // Replaced rather than moved: see placeSection.
                 section.parentNode.removeChild(section);
                 section = null;
             }
@@ -365,10 +423,32 @@
                 removeSections(document);
                 section = renderSection(api, data);
                 section.setAttribute('data-user-id', userId);
+                section.setAttribute('data-version', String(data.__version));
             }
             placeSection(current, section, data.Position);
+            ensureItemsContainerApi(section);
             return true;
         });
+    }
+
+    /**
+     * When leaving or coming back to the home page, the web client calls pause() and resume() on every
+     * ".itemsContainer" of the home sections. These methods come from the "emby-itemscontainer" custom element; if it
+     * was not upgraded, no-op methods keep the home page working.
+     */
+    function ensureItemsContainerApi(section) {
+        var containers = section.querySelectorAll('.itemsContainer');
+        for (var i = 0; i < containers.length; i++) {
+            var container = containers[i];
+            if (typeof container.pause !== 'function') {
+                container.pause = function () {};
+            }
+            if (typeof container.resume !== 'function') {
+                container.resume = function () {
+                    return Promise.resolve(false);
+                };
+            }
+        }
     }
 
     function scheduleEnsure() {

@@ -107,6 +107,26 @@ const SECTION_DATA = {
 /**
  * Creates a web client page with the client script loaded.
  */
+/**
+ * Imitation of the "emby-scroller" custom element of jellyfin-web: when connected it marks itself, adds its scroll
+ * buttons before itself and marks its parent; like the real one, it adds its buttons again when it is moved.
+ */
+function defineEmbyScroller(window) {
+    window.scrollerConnections = 0;
+    class EmbyScroller extends window.HTMLDivElement {
+        connectedCallback() {
+            window.scrollerConnections++;
+            this.classList.add('emby-scroller');
+            const buttons = window.document.createElement('div');
+            buttons.setAttribute('is', 'emby-scrollbuttons');
+            buttons.className = 'emby-scrollbuttons padded-right';
+            this.parentNode.insertBefore(buttons, this);
+            this.parentNode.classList.add('emby-scroller-container');
+        }
+    }
+    window.customElements.define('emby-scroller', EmbyScroller, { extends: 'div' });
+}
+
 function createHome(options) {
     options = options || {};
     const dom = new JSDOM(`<!DOCTYPE html><html lang="${options.lang || 'fr'}"><head></head><body>${options.body || VANILLA_HOME}</body></html>`, {
@@ -117,6 +137,9 @@ function createHome(options) {
     });
     const window = dom.window;
     window.console.warn = () => {};
+    if (options.embyScroller) {
+        defineEmbyScroller(window);
+    }
     if (options.api !== null) {
         window.ApiClient = createApiClient(Object.assign({ data: SECTION_DATA }, options.api || {}));
     }
