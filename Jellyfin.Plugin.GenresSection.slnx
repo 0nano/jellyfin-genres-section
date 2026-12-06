@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="Jellyfin.Plugin.GenresSection/Jellyfin.Plugin.GenresSection.csproj" />
+  <Project Path="Jellyfin.Plugin.GenresSection.Tests/Jellyfin.Plugin.GenresSection.Tests.csproj" />
+  <Project Path="Jellyfin.Plugin.GenresSection.Tests.FakeFileTransformation/Jellyfin.Plugin.GenresSection.Tests.FakeFileTransformation.csproj" />
+</Solution>

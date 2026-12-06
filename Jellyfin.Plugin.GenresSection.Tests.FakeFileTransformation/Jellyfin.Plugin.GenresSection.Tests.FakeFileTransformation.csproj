@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Test double of the File Transformation plugin (https://github.com/IAmParadox27/jellyfin-plugin-file-transformation).
+    It exposes the same public interface (Jellyfin.Plugin.FileTransformation.PluginInterface.RegisterTransformation(JObject))
+    and applies the transformations the same way (reflection + Newtonsoft ToObject). It is loaded by the tests
+    in its own AssemblyLoadContext, like Jellyfin does with plugins.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>Jellyfin.Plugin.FileTransformation</AssemblyName>
+    <RootNamespace>Jellyfin.Plugin.FileTransformation</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+  </ItemGroup>
+
+</Project>

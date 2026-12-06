@@ -1,0 +1,62 @@
+name: '🏗️ Build'
+
+# Builds and tests the plugin on every push and pull request, and keeps the packaged plugin (zip + meta.json, like a
+# release) as a workflow artifact.
+on:
+  push:
+    branches:
+      - '**'
+    tags-ignore:
+      - '**'
+    paths-ignore:
+      - '**/*.md'
+      - 'manifest.json'
+  pull_request:
+    paths-ignore:
+      - '**/*.md'
+      - 'manifest.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dotnet:
+    name: Build and test (.NET)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build
+        run: dotnet build Jellyfin.Plugin.GenresSection.slnx -c Release
+      - name: Test
+        run: dotnet test Jellyfin.Plugin.GenresSection.slnx -c Release --no-build
+      - name: Package
+        id: package
+        run: |
+          version="$(grep -E '^version:' build.yaml | sed -E 's/^version: *"?([^"]+)"?.*/\1/')"
+          scripts/package.sh "$version" | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: genres-section-${{ steps.package.outputs.version }}-${{ github.sha }}
+          path: ${{ steps.package.outputs.zip }}
+
+  javascript:
+    name: Test (web scripts and release scripts)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        working-directory: tests/js
+        run: npm ci
+      - name: Test
+        working-directory: tests/js
+        run: npm test

@@ -1,0 +1,11 @@
+{
+  "name": "jellyfin-genres-section-js-tests",
+  "private": true,
+  "description": "Tests of the web scripts of the Genres Section plugin (jsdom).",
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "jsdom": "^26.1.0"
+  }
+}

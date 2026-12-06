@@ -1,0 +1,269 @@
+'use strict';
+
+/*
+ * End-to-end tests on a real Jellyfin 12.x server started by run.sh (see README).
+ * E2E_SCENARIO = "vanilla" (Genres Section only), "ft" (+ File Transformation) or "hss" (+ File Transformation + Home
+ * Screen Sections).
+ */
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { chromium } = require('playwright');
+const jf = require('./jellyfin');
+
+const SCENARIO = process.env.E2E_SCENARIO || 'vanilla';
+const OUTPUT = process.env.E2E_OUTPUT || path.join(__dirname, '.work');
+const PLUGIN_ID = 'ddd64aee-7d8e-4b63-b69f-6d0bf9fd0a2c';
+
+let session;
+let browser;
+
+test.before(async () => {
+    session = await jf.login();
+    browser = await chromium.launch();
+});
+
+test.after(async () => {
+    if (browser) {
+        await browser.close();
+    }
+});
+
+async function openHome() {
+    const page = await browser.newPage({ viewport: { width: 1400, height: 900 }, locale: 'fr-FR' });
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto(jf.BASE + '/web/');
+    await page.fill('#txtManualName', jf.USER);
+    await page.fill('#txtManualPassword', jf.PASSWORD);
+    await page.click('.manualLoginForm button[type=submit]');
+    await page.waitForSelector('#indexPage:not(.hide) .genresSectionPlugin .genresSection-card', { timeout: 30000 });
+    return { page, errors };
+}
+
+/** Index of the genre row whose name input contains the value (-1 when missing). */
+function rowIndex(page, name) {
+    return page.evaluate((n) => Array.from(document.querySelectorAll('.gs-genre-row')).findIndex((r) => r.querySelector('.gs-genre-name').value === n), name);
+}
+
+function names(list) {
+    return list.map((i) => i.Name);
+}
+
+test('the plugins expected by the scenario are loaded', async () => {
+    const plugins = (await jf.listPlugins(session.token)).map((p) => p.Name);
+    assert.ok(plugins.includes('Genres Section'), plugins.join(', '));
+    assert.equal(plugins.includes('File Transformation'), SCENARIO !== 'vanilla', plugins.join(', '));
+    assert.equal(plugins.includes('Home Screen Sections'), SCENARIO === 'hss', plugins.join(', '));
+});
+
+test('the client script is injected once in index.html', async () => {
+    for (const url of ['/web/', '/web/index.html']) {
+        const html = await (await fetch(jf.BASE + url, { headers: { 'Accept-Encoding': 'identity' } })).text();
+        assert.equal(html.split('GenresSection/client.js').length - 1, 1, url);
+        if (SCENARIO === 'hss') {
+            // Home Screen Sections injects its own script through File Transformation as well.
+            assert.match(html, /home-screen-sections\.js/);
+        }
+    }
+});
+
+test('the default configuration is pre-filled', async () => {
+    const configuration = await jf.getPluginConfiguration(session.token, PLUGIN_ID);
+    assert.equal(configuration.ShowSection, true);
+    assert.equal(configuration.PatternSeparator, ';');
+    assert.ok(configuration.Genres.length >= 10);
+    assert.ok(configuration.Genres.some((g) => g.Id === 'science-fiction' && g.Pattern.includes('Sci-Fi')));
+});
+
+test('the libraries are analysed: genres are linked through their patterns', async () => {
+    const section = await jf.request('GET', '/GenresSection/Section', { token: session.token });
+    assert.equal(section.Enabled, true);
+    const byId = Object.fromEntries(section.Genres.map((g) => [g.Id, g]));
+
+    // Empty genres are hidden.
+    assert.equal(byId.aventure, undefined);
+    assert.equal(byId.animation, undefined);
+
+    // "Horror", "Horreur" and "Épouvante-horreur" are variations of the same card.
+    assert.equal(byId.horreur.MovieCount, 3);
+    assert.equal(byId.horreur.SeriesCount, 1);
+    // "Science Fiction", "Science-Fiction" (movies) and "Sci-Fi & Fantasy" (series).
+    assert.equal(byId['science-fiction'].MovieCount, 2);
+    assert.equal(byId['science-fiction'].SeriesCount, 2);
+    assert.equal(byId.comedie.MovieCount, 2);
+    assert.equal(byId.comedie.SeriesCount, 1);
+    assert.equal(byId.guerre.SeriesCount, 1);
+    for (const card of section.Genres) {
+        assert.ok(card.Image && card.Image.ItemId, 'background image for ' + card.Id);
+    }
+
+    // Configured order is kept.
+    const order = section.Genres.map((g) => g.Id);
+    assert.ok(order.indexOf('action') < order.indexOf('horreur'));
+    assert.ok(order.indexOf('horreur') < order.indexOf('western'));
+});
+
+test('the genre items separate movies and series', async () => {
+    const items = await jf.request('GET', '/GenresSection/Genres/horreur/Items', { token: session.token });
+    assert.deepEqual(names(items.Movies), ['Alien', 'Halloween', 'The Thing']);
+    assert.ok(items.Movies.every((m) => m.Type === 'Movie'));
+    assert.deepEqual(names(items.Series), ['Stranger Things']);
+    assert.ok(items.Series.every((s) => s.Type === 'Series'));
+
+    const response = await jf.request('GET', '/GenresSection/Genres/unknown/Items', { token: session.token, raw: true });
+    assert.equal(response.status, 404);
+    const anonymous = await fetch(jf.BASE + '/GenresSection/Section');
+    assert.equal(anonymous.status, 401);
+});
+
+test('home page: the section is shown with its cards', async () => {
+    const { page, errors } = await openHome();
+    try {
+        const titles = await page.$$eval('#indexPage:not(.hide) .genresSection-cardName', (els) => els.map((e) => e.textContent));
+        assert.ok(titles.includes('Horreur'));
+        assert.ok(titles.includes('Science-Fiction'));
+        assert.ok(!titles.includes('Aventure'));
+        const image = await page.$eval('.genresSection-card[data-genre-id="horreur"] .genresSection-cardImage', (e) => e.style.backgroundImage);
+        assert.match(image, /\/Items\/[0-9a-f]+\/Images\/(Backdrop|Thumb|Primary)/);
+
+        if (SCENARIO === 'hss') {
+            // The home page is rendered by Home Screen Sections.
+            await page.waitForSelector('#hssLoadingIndicator', { state: 'attached', timeout: 15000 });
+            await page.waitForSelector('#indexPage:not(.hide) .verticalSection.MyMedia', { timeout: 15000 });
+        }
+
+        // The section is placed after the first home section (default position 1), in visual order.
+        const position = await page.evaluate(() => {
+            const container = document.querySelector('#indexPage:not(.hide) #homeTab .sections');
+            const visible = Array.from(container.children)
+                .filter((el) => el.id !== 'hssLoadingIndicator' && el.childElementCount > 0 && getComputedStyle(el).display !== 'none')
+                .map((el) => ({ el, top: el.getBoundingClientRect().top }))
+                .sort((a, b) => a.top - b.top);
+            return visible.findIndex((x) => x.el.classList.contains('genresSectionPlugin'));
+        });
+        assert.equal(position, 1);
+        assert.equal(await page.locator('.genresSectionPlugin').count(), 1);
+        await page.screenshot({ path: path.join(OUTPUT, 'home.png') });
+        assert.deepEqual(errors, []);
+    } finally {
+        await page.close();
+    }
+});
+
+test('home page: a click on a card opens the genre page with movies and series separated', async () => {
+    const { page } = await openHome();
+    try {
+        await page.click('.genresSection-card[data-genre-id="science-fiction"]');
+        await page.waitForURL(/\/GenresSection\/Genre\?id=science-fiction/);
+        await page.waitForSelector('#gp-movies .gp-card');
+        assert.equal(await page.textContent('#gp-title'), 'Science-Fiction');
+        const movies = await page.$$eval('#gp-movies .gp-card-title', (els) => els.map((e) => e.textContent));
+        const series = await page.$$eval('#gp-series .gp-card-title', (els) => els.map((e) => e.textContent));
+        assert.deepEqual(movies, ['Alien', 'The Thing']);
+        assert.deepEqual(series, ['Stranger Things', 'The Expanse']);
+        assert.equal(await page.textContent('#gp-movies .gp-section-name'), 'Films');
+        assert.equal(await page.textContent('#gp-series .gp-section-name'), 'Séries');
+        await page.screenshot({ path: path.join(OUTPUT, 'genre.png') });
+
+        // A card opens the item in the web client.
+        await page.click('#gp-movies .gp-card[title="Alien"]');
+        await page.waitForURL(/\/web\/#\/details\?id=/);
+        await page.waitForSelector('.itemName, .detailPagePrimaryContainer', { timeout: 20000 });
+
+        // Back to the home page: the section is still there.
+        await page.goto(jf.BASE + '/web/#/home');
+        await page.waitForSelector('#indexPage:not(.hide) .genresSectionPlugin .genresSection-card', { timeout: 20000 });
+    } finally {
+        await page.close();
+    }
+});
+
+test('configuration page: genres can be removed and added, and the settings are saved', async () => {
+    const { page } = await openHome();
+    try {
+        await page.goto(jf.BASE + '/web/#/configurationpage?name=Genres%20Section');
+        await page.waitForSelector('#GenresSectionConfigPage .gs-genre-row');
+        const initialCount = await page.locator('.gs-genre-row').count();
+        const defaults = (await jf.getPluginConfiguration(session.token, PLUGIN_ID)).Genres.length;
+        assert.equal(initialCount, defaults);
+
+        // Remove "Horreur", add "Frissons".
+        const horror = await rowIndex(page, 'Horreur');
+        assert.ok(horror >= 0);
+        await page.locator('.gs-genre-row').nth(horror).locator('.gs-genre-remove').click();
+        await page.click('#AddGenre');
+        const added = page.locator('.gs-genre-row').last();
+        await added.locator('.gs-genre-name').fill('Frissons');
+        await added.locator('.gs-genre-pattern').fill('Horror;Épouvante-horreur');
+        await page.fill('#SectionTitle', 'Par genre');
+        await page.click('#AnalyzeGenres');
+        await page.waitForFunction(() => /Horror/.test(document.querySelector('.gs-genre-row:last-child .gs-genre-matches').textContent));
+        await page.click('#GenresSectionConfigForm button[type=submit]');
+        await page.waitForTimeout(1500);
+
+        const saved = await jf.getPluginConfiguration(session.token, PLUGIN_ID);
+        assert.equal(saved.SectionTitle, 'Par genre');
+        assert.equal(saved.Genres.length, defaults);
+        assert.ok(!saved.Genres.some((g) => g.Name === 'Horreur'));
+        assert.equal(saved.Genres[saved.Genres.length - 1].Pattern, 'Horror;Épouvante-horreur');
+
+        const section = await jf.request('GET', '/GenresSection/Section', { token: session.token });
+        assert.equal(section.Title, 'Par genre');
+        const frissons = section.Genres.find((g) => g.Name === 'Frissons');
+        assert.equal(frissons.MovieCount, 2); // Alien (Horror) + Halloween (Épouvante-horreur), not "Horreur"
+        assert.equal(frissons.SeriesCount, 1);
+        assert.ok(!section.Genres.some((g) => g.Id === 'horreur'));
+
+        // Reloading the page shows the saved values.
+        await page.reload();
+        await page.waitForSelector('#GenresSectionConfigPage .gs-genre-row');
+        assert.equal(await page.inputValue('#SectionTitle'), 'Par genre');
+        await page.waitForFunction(() => document.querySelectorAll('.gs-genre-row').length > 0);
+        assert.ok((await rowIndex(page, 'Frissons')) >= 0);
+
+        // "Restore the default genres" brings them back.
+        await page.click('#ResetGenres');
+        await page.waitForFunction(() => Array.from(document.querySelectorAll('.gs-genre-name')).some((i) => i.value === 'Horreur'));
+        await page.click('#GenresSectionConfigForm button[type=submit]');
+        await page.waitForTimeout(1500);
+        const restored = await jf.getPluginConfiguration(session.token, PLUGIN_ID);
+        assert.ok(restored.Genres.some((g) => g.Name === 'Horreur'));
+        assert.ok(!restored.Genres.some((g) => g.Name === 'Frissons'));
+    } finally {
+        await page.close();
+    }
+});
+
+test('the configuration survives a restart (XML storage)', async () => {
+    const configuration = await jf.getPluginConfiguration(session.token, PLUGIN_ID);
+    configuration.Genres = configuration.Genres.filter((g) => g.Id !== 'western');
+    configuration.SectionPosition = 0;
+    await jf.setPluginConfiguration(session.token, PLUGIN_ID, configuration);
+
+    await jf.request('POST', '/System/Restart', { token: session.token });
+    await jf.sleep(5000);
+    await jf.waitForServer(180000);
+    session = await jf.login();
+
+    const reloaded = await jf.getPluginConfiguration(session.token, PLUGIN_ID);
+    assert.equal(reloaded.Genres.length, configuration.Genres.length);
+    assert.ok(!reloaded.Genres.some((g) => g.Id === 'western'));
+    assert.equal(reloaded.SectionPosition, 0);
+
+    // And the section still works after the restart (script injected, section placed first).
+    const { page } = await openHome();
+    try {
+        const first = await page.evaluate(() => {
+            const container = document.querySelector('#indexPage:not(.hide) #homeTab .sections');
+            const visible = Array.from(container.children)
+                .filter((el) => el.id !== 'hssLoadingIndicator' && el.childElementCount > 0 && getComputedStyle(el).display !== 'none')
+                .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+            return visible[0].classList.contains('genresSectionPlugin');
+        });
+        assert.equal(first, true);
+    } finally {
+        await page.close();
+    }
+});

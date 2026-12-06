@@ -1,0 +1,39 @@
+name: '🧪 End-to-end tests'
+
+on:
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: 'Scenario (vanilla, ft, hss, repository or all)'
+        required: true
+        default: 'all'
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright
+        working-directory: e2e
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+      - name: Run the end-to-end tests
+        env:
+          SCENARIO: ${{ inputs.scenario }}
+        run: e2e/run.sh "$SCENARIO"
+      - name: Keep the screenshots and server logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: |
+            e2e/.work/*/*.png
+            e2e/.work/*/jellyfin.log
+            e2e/.work/repository/site/manifest.json
