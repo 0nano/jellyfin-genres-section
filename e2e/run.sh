@@ -4,10 +4,11 @@
 #   e2e/run.sh vanilla   Jellyfin + Genres Section only
 #   e2e/run.sh ft        Jellyfin + Genres Section + File Transformation
 #   e2e/run.sh hss       Jellyfin + Genres Section + File Transformation + Home Screen Sections
-#   e2e/run.sh all       the three scenarios
+#   e2e/run.sh repository  installation and update from a plugin repository (manifest.json + release zips)
+#   e2e/run.sh all       every scenario
 #
 # Environment: JELLYFIN_IMAGE (default jellyfin/jellyfin:12.4), PORT (default 8096), KEEP=1 to keep the server running,
-# FT_SOURCE / HSS_SOURCE to use local checkouts of the third party plugins instead of cloning them.
+# REPO_PORT (default 8097, repository scenario), FT_SOURCE / HSS_SOURCE to use local checkouts of the third party plugins instead of cloning them.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -19,21 +20,62 @@ SCENARIO="${1:-vanilla}"
 JELLYFIN_NUGET_VERSION="${JELLYFIN_NUGET_VERSION:-12.4.0}"
 
 case "$SCENARIO" in
-    vanilla|ft|hss|all) ;;
-    *) echo "Unknown scenario: $SCENARIO (vanilla, ft, hss or all)" >&2; exit 2 ;;
+    vanilla|ft|hss|repository|all) ;;
+    *) echo "Unknown scenario: $SCENARIO (vanilla, ft, hss, repository or all)" >&2; exit 2 ;;
 esac
 
 if [ "$SCENARIO" = "all" ]; then
     "$0" vanilla
     "$0" ft
     "$0" hss
+    "$0" repository
     exit 0
 fi
 
 mkdir -p "$WORK"
 
+if [ "$SCENARIO" = "repository" ]; then
+    # Two releases packaged exactly like the release workflow does, listed in a manifest served by a local web server.
+    REPO_PORT="${REPO_PORT:-8097}"
+    REPO="$WORK/repository/site"
+    DATA="$WORK/repository"
+    CONTAINER="genres-section-e2e-repository"
+    docker rm -f "$CONTAINER" > /dev/null 2>&1 || true
+    rm -rf "$DATA"
+    mkdir -p "$REPO" "$DATA/config" "$DATA/cache"
+    echo "==> Packaging two releases"
+    for tag in v1.0.0 v1.1.0; do
+        printf 'Release %s (e2e)\n' "$tag" > "$DATA/notes.md"
+        eval "$("$ROOT/scripts/package.sh" "$tag" "$DATA/notes.md" | grep -E '^(zip|checksum|version)=')"
+        cp "$zip" "$REPO/"
+        node "$ROOT/scripts/manifest.js" update --manifest "$REPO/manifest.json" --version "$version" \
+            --url "http://host.docker.internal:$REPO_PORT/$(basename "$zip")" --checksum "$checksum" \
+            --changelog-file "$DATA/notes.md"
+    done
+    python3 -m http.server "$REPO_PORT" --bind 0.0.0.0 --directory "$REPO" > "$DATA/http.log" 2>&1 &
+    HTTP_PID=$!
+
+    echo "==> Starting $IMAGE (repository)"
+    docker run -d --name "$CONTAINER" -p "$PORT:8096" --add-host host.docker.internal:host-gateway \
+        -v "$DATA/config:/config" -v "$DATA/cache:/cache" "$IMAGE" > /dev/null
+    cleanup_repository() {
+        kill "$HTTP_PID" > /dev/null 2>&1 || true
+        docker logs "$CONTAINER" > "$DATA/jellyfin.log" 2>&1 || true
+        if [ "${KEEP:-0}" != "1" ]; then
+            docker rm -f "$CONTAINER" > /dev/null 2>&1 || true
+        fi
+    }
+    trap cleanup_repository EXIT
+
+    echo "==> Running the end-to-end tests (repository)"
+    JF_URL="http://localhost:$PORT" REPO_URL="http://host.docker.internal:$REPO_PORT" \
+        node --test --test-concurrency=1 "$E2E/repository.test.js"
+    exit 0
+fi
+
 echo "==> Building the plugin"
-dotnet publish "$ROOT/Jellyfin.Plugin.GenresSection/Jellyfin.Plugin.GenresSection.csproj" -c Release -p:Version=1.0.0.0 -o "$WORK/plugin" > "$WORK/build.log"
+dotnet publish "$ROOT/Jellyfin.Plugin.GenresSection/Jellyfin.Plugin.GenresSection.csproj" -c Release \
+    -p:Version=1.0.0.0 -p:AssemblyVersion=1.0.0.0 -p:FileVersion=1.0.0.0 -o "$WORK/plugin" > "$WORK/build.log"
 
 build_third_party() { # $1 name, $2 git url, $3 project path inside the repository, $4 source override
     local name="$1" url="$2" project="$3" source="${4:-}"

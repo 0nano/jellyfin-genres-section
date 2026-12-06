@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       scenario:
-        description: 'Scenario (vanilla, ft, hss or all)'
+        description: 'Scenario (vanilla, ft, hss, repository or all)'
         required: true
         default: 'all'
 
@@ -36,3 +36,4 @@ jobs:
           path: |
             e2e/.work/*/*.png
             e2e/.work/*/jellyfin.log
+            e2e/.work/repository/site/manifest.json

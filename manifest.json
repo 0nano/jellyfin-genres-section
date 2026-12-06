@@ -1,0 +1,12 @@
+[
+  {
+    "guid": "ddd64aee-7d8e-4b63-b69f-6d0bf9fd0a2c",
+    "name": "Genres Section",
+    "description": "Ajoute sur la page d'accueil une section contenant une carte par genre (image d'arrière-plan tirée d'un film ou d'une série du genre). Un clic ouvre une page listant séparément les films et les séries correspondants. Compatible avec ou sans les plugins Home Screen Sections et File Transformation.",
+    "overview": "Ajoute une section « Genres » sur la page d'accueil",
+    "owner": "0nano",
+    "category": "General",
+    "imageUrl": "",
+    "versions": []
+  }
+]

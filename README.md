@@ -26,6 +26,20 @@ L'extension est construite sur le [modèle officiel d'extension Jellyfin](https:
 
 ## Installation
 
+### Depuis le dépôt d'extensions (recommandé)
+
+1. **Tableau de bord → Extensions → Dépôts** (onglet *Repositories*), ajouter un dépôt :
+   - Nom : `Genres Section`
+   - URL : `https://raw.githubusercontent.com/0nano/jellyfin-genres-section/main/manifest.json`
+2. Dans le **Catalogue**, installer **Genres Section**, puis redémarrer Jellyfin.
+
+Les nouvelles versions apparaissent ensuite automatiquement (mise à jour automatique des extensions de Jellyfin).
+
+### Depuis une release GitHub
+
+Télécharger `genres-section_<version>.zip` depuis la page *Releases*, le décompresser dans un dossier `GenresSection`
+du répertoire des extensions du serveur, puis redémarrer Jellyfin.
+
 ### Depuis les sources
 
 Prérequis : [.NET SDK 10](https://dotnet.microsoft.com/download).
@@ -37,8 +51,8 @@ dotnet publish Jellyfin.Plugin.GenresSection/Jellyfin.Plugin.GenresSection.cspro
 Copier `build/Jellyfin.Plugin.GenresSection.dll` dans un dossier `GenresSection` du répertoire des extensions du serveur
 (par exemple `/config/plugins/GenresSection/` avec l'image Docker officielle), puis redémarrer Jellyfin.
 
-Le fichier `build.yaml` permet aussi de produire un paquet avec [JPRM](https://github.com/oddstr13/jellyfin-plugin-repository-manager),
-comme pour toute extension issue du modèle.
+`scripts/package.sh <version>` produit le même paquet qu'une release : `artifacts/genres-section_<version>.zip`
+(assembly + `meta.json`) et affiche sa somme MD5.
 
 ### Après l'installation
 
@@ -105,13 +119,45 @@ Le client web de Jellyfin n'offre pas d'API pour ajouter une section à l'accuei
 | `GET /GenresSection/Genre?id=…` | public (données chargées avec le jeton de l'utilisateur) | Page d'un genre. |
 | `GET /GenresSection/client.js`, `client.css` | public | Script et style de la section. |
 
+## Intégration continue et publication
+
+| Workflow | Déclencheur | Rôle |
+| --- | --- | --- |
+| `build.yaml` | chaque push et pull request | Compilation, tests .NET et JavaScript, paquet zip conservé comme artefact du workflow. |
+| `release.yaml` | push d'un tag `vX.Y.Z` (ou lancement manuel avec le tag) | Tests, notes de version générées, paquet, release GitHub avec le zip, puis ajout de la version à `manifest.json`. |
+| `e2e.yaml` | lancement manuel | Tests de bout en bout (Docker + Playwright), scénario au choix. |
+
+**Publier une version** :
+
+```bash
+git tag v1.1.0
+git push origin v1.1.0
+```
+
+Le tag donne le numéro de version (`v1.1.0` → `1.1.0.0`). Le workflow de release ajoute la version dans `manifest.json`
+sur la branche par défaut, avec l'URL du zip de la release, sa somme MD5, la version d'ABI ciblée (`targetAbi` de
+`build.yaml`), la date et les notes de version. **Les versions y sont listées de la plus récente à la plus ancienne**
+(tri numérique : 1.10 passe avant 1.9). Republier une version la remplace au lieu de la dupliquer. Les informations de
+l'extension (nom, description, propriétaire, catégorie) viennent de `build.yaml`.
+
+Le workflow pousse un commit sur la branche par défaut avec le jeton `GITHUB_TOKEN` : si cette branche est protégée,
+autoriser GitHub Actions à y pousser (ou adapter le workflow pour ouvrir une pull request).
+
+`scripts/manifest.js` peut aussi s'utiliser à la main :
+
+```bash
+node scripts/manifest.js update --manifest manifest.json --version v1.1.0 \
+  --url https://github.com/0nano/jellyfin-genres-section/releases/download/v1.1.0/genres-section_1.1.0.0.zip \
+  --checksum <md5> --changelog-file notes.md
+```
+
 ## Tests
 
 | Suite | Commande | Contenu |
 | --- | --- | --- |
 | .NET (xUnit) | `dotnet test Jellyfin.Plugin.GenresSection.slnx` | Motifs, configuration (XML/JSON), service, contrôleur, injection (middleware via TestHost), intégration File Transformation (avec une fausse extension chargée dans son propre contexte de chargement). |
-| JavaScript (jsdom) | `cd tests/js && npm ci && npm test` | Script de l'accueil (accueil standard et Home Screen Sections, position, changement d'utilisateur…) et page de genre. |
-| Bout en bout (Docker + Playwright) | `cd e2e && npm install && ./run.sh all` | Vrai serveur Jellyfin 12.4 avec médiathèques générées, dans trois scénarios : `vanilla` (extension seule), `ft` (+ File Transformation), `hss` (+ File Transformation + Home Screen Sections). |
+| JavaScript (Node) | `cd tests/js && npm ci && npm test` | Script de l'accueil (accueil standard et Home Screen Sections, position, changement d'utilisateur…), page de genre (jsdom) et scripts de publication (lecture de `build.yaml`, `meta.json`, tri et remplacement des versions du manifeste). |
+| Bout en bout (Docker + Playwright) | `cd e2e && npm install && ./run.sh all` | Vrai serveur Jellyfin 12.4 avec médiathèques générées, dans quatre scénarios : `vanilla` (extension seule), `ft` (+ File Transformation), `hss` (+ File Transformation + Home Screen Sections) et `repository` (installation puis mise à jour depuis un dépôt : deux versions packagées comme une release, servies avec leur manifeste par un serveur web local). |
 
 Les tests de bout en bout compilent File Transformation et Home Screen Sections depuis leurs dépôts GitHub
 (ou depuis `FT_SOURCE` / `HSS_SOURCE`). Ils vérifient l'injection unique du script, l'analyse des genres, la séparation

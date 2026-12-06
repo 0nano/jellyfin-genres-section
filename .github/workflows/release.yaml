@@ -1,0 +1,103 @@
+name: '🚀 Release'
+
+# Publishes a version: push a tag "vX.Y.Z" (or run this workflow with the tag). The workflow tests the plugin,
+# packages it, creates the GitHub release with the zip, then adds the version to manifest.json on the default branch.
+# Jellyfin servers that added the repository (https://raw.githubusercontent.com/<owner>/<repo>/<default branch>/manifest.json)
+# then see the new version; the manifest lists the versions from the most recent to the oldest.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag of the version to publish (e.g. v1.2.0); created on the selected branch when missing'
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Version
+        id: version
+        run: |
+          version="$(node scripts/manifest.js version "$TAG")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Publishing $TAG as version $version"
+
+      - name: Test
+        run: |
+          dotnet test Jellyfin.Plugin.GenresSection.slnx -c Release
+          (cd tests/js && npm ci && npm test)
+
+      - name: Release notes
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" \
+            --jq .body > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+
+      - name: Package
+        id: package
+        run: scripts/package.sh "$TAG" "$RUNNER_TEMP/notes.md" | tee -a "$GITHUB_OUTPUT"
+
+      - name: GitHub release
+        env:
+          ZIP: ${{ steps.package.outputs.zip }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" "$ZIP" --clobber
+          else
+            gh release create "$TAG" "$ZIP" --target "$GITHUB_SHA" --title "Genres Section $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
+
+      - name: Add the version to the manifest
+        env:
+          ZIP: ${{ steps.package.outputs.zip }}
+          CHECKSUM: ${{ steps.package.outputs.checksum }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          # The release tools and plugin information of the released version.
+          cp scripts/manifest.js build.yaml "$RUNNER_TEMP/"
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$(basename "$ZIP")"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for attempt in 1 2 3 4; do
+            git fetch origin "$DEFAULT_BRANCH"
+            git checkout -B "$DEFAULT_BRANCH" "origin/$DEFAULT_BRANCH"
+            node "$RUNNER_TEMP/manifest.js" update --build-yaml "$RUNNER_TEMP/build.yaml" --manifest manifest.json \
+              --version "$VERSION" --url "$url" --checksum "$CHECKSUM" --changelog-file "$RUNNER_TEMP/notes.md"
+            git add manifest.json
+            if git diff --cached --quiet; then
+              echo "manifest.json already up to date"
+              exit 0
+            fi
+            git commit -m "Add version $VERSION to the plugin manifest"
+            if git push origin "$DEFAULT_BRANCH"; then
+              exit 0
+            fi
+            sleep $((attempt * 5))
+          done
+          echo "Unable to push manifest.json" >&2
+          exit 1
