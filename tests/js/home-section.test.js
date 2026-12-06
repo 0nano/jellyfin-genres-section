@@ -20,7 +20,7 @@ test('inserts the section at the configured position of the standard home page',
     assert.equal(document.querySelector('#favoritesTab .genresSectionPlugin'), null);
 });
 
-test('renders one card per genre with its background image, name and counts', async () => {
+test('renders one card per genre with the card markup of the web client', async () => {
     const { document } = createHome();
     await settle();
 
@@ -29,11 +29,85 @@ test('renders one card per genre with its background image, name and counts', as
     assert.deepEqual(cards.map((c) => c.querySelector('.genresSection-cardName').textContent), ['Action', 'Horreur', 'Science-Fiction']);
     assert.deepEqual(cards.map((c) => c.querySelector('.genresSection-cardCount').textContent), ['12 films · 1 série', '1 film', '3 séries']);
 
-    const image = cards[0].querySelector('.genresSection-cardImage').style.backgroundImage;
-    assert.match(image, /Items\/aaa\/Images\/Backdrop\?maxWidth=720&quality=90&tag=t1/);
-    assert.match(cards[2].querySelector('.genresSection-cardImage').style.backgroundImage, /Items\/ccc\/Images\/Primary/);
-    assert.ok(cards[1].querySelector('.genresSection-cardImage').classList.contains('genresSection-cardImage-empty'));
-    assert.equal(cards[0].getAttribute('href'), 'http://jellyfin.local:8096/GenresSection/Genre?id=action');
+    // Same structure and classes as the 16:9 cards of the web client (cardBuilder): same size as the other sections.
+    for (const card of cards) {
+        assert.ok(card.matches('.card.overflowBackdropCard.card-hoverable'), card.className);
+        assert.ok(card.querySelector(':scope > .cardBox.cardBox-bottompadded > .cardScalable > .cardPadder.cardPadder-overflowBackdrop'));
+        assert.ok(card.querySelector(':scope > .cardBox > .cardScalable > a.cardImageContainer.coveredImage.cardContent'));
+        assert.ok(card.querySelector(':scope > .cardBox > .cardText.cardTextCentered.cardText-first > bdi'));
+        assert.ok(card.querySelector(':scope > .cardBox > .cardText.cardText-secondary > bdi'));
+    }
+    // The cards are in the scroller of the web client, like the other home sections.
+    const section = document.querySelector('.genresSectionPlugin');
+    const slider = section.querySelector(':scope > div[is="emby-scroller"].padded-top-focusscale.padded-bottom-focusscale > .itemsContainer.scrollSlider.focuscontainer-x');
+    assert.ok(slider);
+    assert.equal(slider.children.length, 3);
+    // An "emby-itemscontainer" without the context menu and multi-selection meant for library items.
+    assert.equal(slider.getAttribute('is'), 'emby-itemscontainer');
+    assert.equal(slider.getAttribute('data-multiselect'), 'false');
+    assert.equal(slider.getAttribute('data-contextmenu'), 'false');
+    // The home page of the web client pauses and resumes the items containers of its sections.
+    slider.pause();
+    assert.equal(await slider.resume({ refresh: true }), false);
+
+    const link = (card) => card.querySelector('.cardImageContainer');
+    assert.match(link(cards[0]).style.backgroundImage, /Items\/aaa\/Images\/Backdrop\?maxWidth=720&quality=90&tag=t1/);
+    assert.match(link(cards[2]).style.backgroundImage, /Items\/ccc\/Images\/Primary/);
+    // Without image: the default background and icon of the web client.
+    assert.equal(link(cards[1]).style.backgroundImage, '');
+    assert.match(link(cards[1]).className, /\bdefaultCardBackground defaultCardBackground[1-5]\b/);
+    assert.ok(cards[1].querySelector('.cardPadder .cardImageIcon'));
+    assert.equal(cards[0].querySelector('.cardPadder .cardImageIcon'), null);
+    assert.equal(link(cards[0]).getAttribute('href'), 'http://jellyfin.local:8096/GenresSection/Genre?id=action');
+});
+
+test('the scroller of the web client is upgraded once: a misplaced section is rebuilt, never moved', async () => {
+    // Like the "emby-scroller" of jellyfin-web, the fake scroller adds its scroll buttons each time it is connected.
+    const { document, window } = createHome({ body: VANILLA_EMPTY_FIRST(), embyScroller: true });
+    await settle();
+    let section = document.querySelector('.genresSectionPlugin');
+    assert.ok(section.querySelector('.genresSection-scroller').classList.contains('emby-scroller'));
+    assert.equal(section.querySelectorAll('.emby-scrollbuttons').length, 1);
+    assert.deepEqual(sectionTitles(container(document)), ['Reprendre', '[GENRES]']);
+
+    // The first section is filled later: the section must go before "Reprendre".
+    document.querySelector('.section0').innerHTML = '<h2>Mes médias</h2>';
+    await settle();
+    assert.deepEqual(sectionTitles(container(document)), ['Mes médias', '[GENRES]', 'Reprendre']);
+    const rebuilt = document.querySelector('.genresSectionPlugin');
+    assert.notEqual(rebuilt, section, 'a new section replaces the misplaced one');
+    assert.equal(document.querySelectorAll('.genresSectionPlugin').length, 1);
+    assert.equal(rebuilt.querySelectorAll('.emby-scrollbuttons').length, 1);
+    assert.equal(window.scrollerConnections, 2);
+
+    // Already at the right place: nothing is touched any more.
+    section = rebuilt;
+    container(document).appendChild(document.createComment('mutation'));
+    await settle();
+    assert.equal(document.querySelector('.genresSectionPlugin'), section);
+    assert.equal(window.scrollerConnections, 2);
+});
+
+test('the section is rebuilt when its content changes', async () => {
+    const { document, window } = createHome();
+    await settle();
+    const section = document.querySelector('.genresSectionPlugin');
+
+    // Same content after the cache expires: the section is kept.
+    window.GenresSectionPlugin.clearCache();
+    window.document.dispatchEvent(new window.Event('viewshow'));
+    await settle();
+    assert.equal(document.querySelector('.genresSectionPlugin'), section);
+
+    // New content (configuration changed, new media...): rebuilt.
+    window.ApiClient.data = Object.assign({}, SECTION_DATA, { Title: 'Par genre' });
+    window.GenresSectionPlugin.clearCache();
+    window.document.dispatchEvent(new window.Event('viewshow'));
+    await settle();
+    const updated = document.querySelector('.genresSectionPlugin');
+    assert.notEqual(updated, section);
+    assert.equal(updated.querySelector('.sectionTitle').textContent, 'Par genre');
+    assert.equal(document.querySelectorAll('.genresSectionPlugin').length, 1);
 });
 
 test('uses English texts for an English web client and can hide the counts', async () => {
