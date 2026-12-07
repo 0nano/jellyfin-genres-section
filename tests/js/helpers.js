@@ -96,7 +96,6 @@ const SECTION_DATA = {
     Enabled: true,
     Title: 'Genres',
     Position: 1,
-    ShowItemCount: true,
     Genres: [
         { Id: 'action', Name: 'Action', MovieCount: 12, SeriesCount: 1, Image: { ItemId: 'aaa', ItemName: 'Die Hard', ImageType: 'Backdrop', ImageTag: 't1' }, MatchedGenres: ['Action'] },
         { Id: 'horreur', Name: 'Horreur', MovieCount: 1, SeriesCount: 0, Image: null, MatchedGenres: ['Horror'] },

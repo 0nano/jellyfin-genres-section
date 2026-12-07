@@ -95,6 +95,32 @@ public class ConfigurationTests
     }
 
     [Fact]
+    public void Xml_ConfigurationOfThePreviousVersionIsStillLoaded()
+    {
+        // Saved by a version that still had the "ShowItemCount" setting (removed): the unknown element is ignored.
+        const string Xml = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <PluginConfiguration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+              <Genres>
+                <GenreDefinition><Id>policier</Id><Name>Policier</Name><Pattern>Crime;Policier</Pattern><Enabled>true</Enabled></GenreDefinition>
+              </Genres>
+              <ShowSection>true</ShowSection>
+              <SectionTitle>Par genre</SectionTitle>
+              <ShowItemCount>true</ShowItemCount>
+              <SectionPosition>2</SectionPosition>
+            </PluginConfiguration>
+            """;
+
+        var loaded = FromXml(Xml);
+
+        Assert.Equal("Par genre", loaded.SectionTitle);
+        Assert.Equal(2, loaded.SectionPosition);
+        var genre = Assert.Single(loaded.Genres);
+        Assert.Equal("Policier", genre.Name);
+        Assert.DoesNotContain("ShowItemCount", ToXml(loaded), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Xml_RemovedAndAddedGenresArePersisted()
     {
         var configuration = new PluginConfiguration();

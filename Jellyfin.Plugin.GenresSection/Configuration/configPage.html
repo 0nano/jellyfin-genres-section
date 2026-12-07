@@ -57,12 +57,6 @@
                             <span>Masquer les genres sans film ni série</span>
                         </label>
                     </div>
-                    <div class="checkboxContainer">
-                        <label class="emby-checkbox-label">
-                            <input id="ShowItemCount" name="ShowItemCount" type="checkbox" is="emby-checkbox" />
-                            <span>Afficher le nombre de films / séries sur les cartes</span>
-                        </label>
-                    </div>
                     <div class="selectContainer">
                         <label class="selectLabel" for="BackdropMode">Image d'arrière-plan des cartes</label>
                         <select is="emby-select" id="BackdropMode" name="BackdropMode" class="emby-select-withcolor emby-select">
@@ -257,7 +251,6 @@
                         page.querySelector('#IncludeMovies').checked = config.IncludeMovies;
                         page.querySelector('#IncludeSeries').checked = config.IncludeSeries;
                         page.querySelector('#HideEmptyGenres').checked = config.HideEmptyGenres;
-                        page.querySelector('#ShowItemCount').checked = config.ShowItemCount;
                         page.querySelector('#BackdropMode').value = config.BackdropMode;
                         page.querySelector('#PatternSeparator').value = config.PatternSeparator || ';';
                         renderGenres(config.Genres);
@@ -274,7 +267,6 @@
                         config.IncludeMovies = page.querySelector('#IncludeMovies').checked;
                         config.IncludeSeries = page.querySelector('#IncludeSeries').checked;
                         config.HideEmptyGenres = page.querySelector('#HideEmptyGenres').checked;
-                        config.ShowItemCount = page.querySelector('#ShowItemCount').checked;
                         config.BackdropMode = page.querySelector('#BackdropMode').value;
                         config.PatternSeparator = page.querySelector('#PatternSeparator').value || ';';
                         config.Genres = readGenres();

@@ -22,7 +22,6 @@ public class PluginConfiguration : BasePluginConfiguration
         IncludeMovies = true;
         IncludeSeries = true;
         HideEmptyGenres = true;
-        ShowItemCount = true;
         BackdropMode = BackdropMode.Random;
         PatternSeparator = GenrePattern.DefaultSeparator;
     }
@@ -64,11 +63,6 @@ public class PluginConfiguration : BasePluginConfiguration
     /// Gets or sets a value indicating whether genres without any movie/series are hidden.
     /// </summary>
     public bool HideEmptyGenres { get; set; }
-
-    /// <summary>
-    /// Gets or sets a value indicating whether the number of movies/series is shown on the cards.
-    /// </summary>
-    public bool ShowItemCount { get; set; }
 
     /// <summary>
     /// Gets or sets how the background image of a card is chosen.

@@ -22,6 +22,7 @@
         cache: null,
         loading: null,
         scheduled: false,
+        refreshRequested: false,
         observer: null
     };
 
@@ -241,8 +242,12 @@
      * Builds a card with the markup and classes of the cards of the web client (cardBuilder): "overflowBackdropCard"
      * cards have the size of the other 16:9 cards of the home page (My media, Continue watching...), whatever the
      * screen size, and get the same hover effect and text style.
+     *
+     * Like the "My media" cards, the name of the genre is written in large on the image ("cardDefaultText" of the web
+     * client, the text it shows on cards without image) and below it. The text is part of the page, not of the image:
+     * it stays when the image is missing or fails to load, on the default card background of the web client.
      */
-    function createCard(api, card, showCount) {
+    function createCard(api, card) {
         var element = document.createElement('div');
         element.className = 'card overflowBackdropCard card-hoverable genresSection-card';
         element.setAttribute('data-genre-id', card.Id);
@@ -255,25 +260,29 @@
         scalable.className = 'cardScalable';
         box.appendChild(scalable);
 
-        var url = getImageUrl(api, card.Image);
         var padder = document.createElement('div');
         padder.className = 'cardPadder cardPadder-overflowBackdrop';
-        if (!url) {
-            // Same placeholder as the web client when an item has no image.
-            padder.innerHTML = '<span class="cardImageIcon material-icons theaters" aria-hidden="true"></span>';
-        }
         scalable.appendChild(padder);
 
+        var url = getImageUrl(api, card.Image);
+        var counts = formatCounts(card);
         var link = document.createElement('a');
-        link.className = 'cardImageContainer coveredImage cardContent genresSection-cardLink';
+        // The default background shows under the image, and alone when there is no image or it fails to load.
+        link.className = 'cardImageContainer coveredImage cardContent genresSection-cardLink defaultCardBackground defaultCardBackground'
+            + ((hashCode(card.Id) % 5) + 1);
         link.href = getGenrePageUrl(api, card);
-        link.title = card.Name;
-        link.setAttribute('aria-label', card.Name);
+        link.title = counts ? card.Name + ' (' + counts + ')' : card.Name;
+        link.setAttribute('aria-label', link.title);
         if (url) {
+            link.classList.add('genresSection-cardLink-image');
             link.style.backgroundImage = 'url("' + url.replace(/"/g, '%22') + '")';
-        } else {
-            link.classList.add('defaultCardBackground', 'defaultCardBackground' + ((hashCode(card.Id) % 5) + 1));
         }
+        var title = document.createElement('div');
+        title.className = 'cardText cardDefaultText genresSection-cardTitle';
+        var titleBdi = document.createElement('bdi');
+        titleBdi.textContent = card.Name;
+        title.appendChild(titleBdi);
+        link.appendChild(title);
         scalable.appendChild(link);
 
         var name = document.createElement('div');
@@ -282,20 +291,6 @@
         bdi.textContent = card.Name;
         name.appendChild(bdi);
         box.appendChild(name);
-
-        if (showCount) {
-            var counts = formatCounts(card);
-            var count = document.createElement('div');
-            count.className = 'cardText cardTextCentered cardText-secondary genresSection-cardCount';
-            var countBdi = document.createElement('bdi');
-            // Keeps the height of the card constant, like the web client does with empty lines.
-            countBdi.innerHTML = '&nbsp;';
-            if (counts) {
-                countBdi.textContent = counts;
-            }
-            count.appendChild(countBdi);
-            box.appendChild(count);
-        }
 
         element.addEventListener('click', function (event) {
             if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) {
@@ -346,16 +341,32 @@
         var scroller = holder.firstChild;
         var slider = scroller.firstChild;
         for (var i = 0; i < data.Genres.length; i++) {
-            slider.appendChild(createCard(api, data.Genres[i], data.ShowItemCount));
+            slider.appendChild(createCard(api, data.Genres[i]));
         }
         section.appendChild(scroller);
         return section;
     }
 
-    function fetchSection(api) {
+    /**
+     * Fingerprint of what the section shows, except the images: with the "random" background mode, the server returns
+     * other images at each request, which must not rebuild (reload) the section.
+     */
+    function contentVersion(data) {
+        var genres = (data.Genres || []).map(function (genre) {
+            return [genre.Id, genre.Name];
+        });
+        return String(hashCode(JSON.stringify([data.Enabled, data.Title, data.Position, genres])));
+    }
+
+    /**
+     * Returns the section data. While the home page is displayed the cached data is always used: the data is only
+     * fetched again when the user comes back to the home page (allowRefresh) and the cache is old, so that the
+     * section is never reloaded on its own after some time.
+     */
+    function fetchSection(api, allowRefresh) {
         var userId = api.getCurrentUserId();
         var now = Date.now();
-        if (state.cache && state.cache.userId === userId && now - state.cache.time < CACHE_DURATION) {
+        if (state.cache && state.cache.userId === userId && (!allowRefresh || now - state.cache.time < CACHE_DURATION)) {
             return Promise.resolve(state.cache.data);
         }
         if (state.loading && state.loading.userId === userId) {
@@ -363,8 +374,8 @@
         }
         var promise = api.getJSON(api.getUrl('GenresSection/Section')).then(function (data) {
             if (data) {
-                // Fingerprint of the content: the section is rebuilt only when it changes.
-                data.__version = hashCode(JSON.stringify(data));
+                // The section is rebuilt only when what it shows changes.
+                data.__version = contentVersion(data);
             }
             state.cache = { userId: userId, time: Date.now(), data: data };
             state.loading = null;
@@ -390,14 +401,14 @@
     /**
      * Makes sure the section is present and well placed in the visible home page.
      */
-    function ensureSection() {
+    function ensureSection(allowRefresh) {
         var api = getApiClient();
         var container = findHomeContainer(document);
         if (!api || !container || !hasRenderedSections(container)) {
             return Promise.resolve(false);
         }
 
-        return fetchSection(api).then(function (data) {
+        return fetchSection(api, allowRefresh === true).then(function (data) {
             // The page may have changed while loading.
             var current = findHomeContainer(document);
             if (!current || !hasRenderedSections(current)) {
@@ -451,14 +462,23 @@
         }
     }
 
-    function scheduleEnsure() {
+    /**
+     * Schedules ensureSection. refresh: the user navigated (to the home page), the data may be fetched again if old;
+     * DOM changes of the page only re-insert / re-place the section with the cached data.
+     */
+    function scheduleEnsure(refresh) {
+        if (refresh === true) {
+            state.refreshRequested = true;
+        }
         if (state.scheduled) {
             return;
         }
         state.scheduled = true;
         window.setTimeout(function () {
             state.scheduled = false;
-            ensureSection().catch(function (error) {
+            var allowRefresh = state.refreshRequested;
+            state.refreshRequested = false;
+            ensureSection(allowRefresh).catch(function (error) {
                 console.warn('[GenresSection] ', error);
             });
         }, 100);
@@ -479,17 +499,20 @@
             state.observer = new MutationObserverImpl(function (mutations) {
                 for (var i = 0; i < mutations.length; i++) {
                     if (!isOwnMutation(mutations[i])) {
-                        scheduleEnsure();
+                        scheduleEnsure(false);
                         return;
                     }
                 }
             });
             state.observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
         }
-        document.addEventListener('viewshow', scheduleEnsure);
-        window.addEventListener('hashchange', scheduleEnsure);
-        window.addEventListener('popstate', scheduleEnsure);
-        scheduleEnsure();
+        var onNavigation = function () {
+            scheduleEnsure(true);
+        };
+        document.addEventListener('viewshow', onNavigation);
+        window.addEventListener('hashchange', onNavigation);
+        window.addEventListener('popstate', onNavigation);
+        scheduleEnsure(true);
     }
 
     window.GenresSectionPlugin = {
@@ -504,6 +527,12 @@
         clearCache: function () {
             state.cache = null;
             state.loading = null;
+        },
+        /** Makes the cached data old, as after a while (tests). */
+        expireCache: function () {
+            if (state.cache) {
+                state.cache.time = 0;
+            }
         },
         stop: function () {
             if (state.observer) {

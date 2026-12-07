@@ -140,13 +140,11 @@ public class GenreSectionServiceTests
     {
         _configuration.SectionTitle = "  Par genre ";
         _configuration.SectionPosition = -4;
-        _configuration.ShowItemCount = false;
 
         var section = CreateService().GetSection(_user);
 
         Assert.Equal("Par genre", section.Title);
         Assert.Equal(0, section.Position);
-        Assert.False(section.ShowItemCount);
     }
 
     [Fact]

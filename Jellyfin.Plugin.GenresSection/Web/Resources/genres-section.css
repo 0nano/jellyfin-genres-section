@@ -13,6 +13,50 @@
 
 .genresSectionPlugin .genresSection-cardLink {
     text-decoration: none;
+    /* "cardContent" is a flex container: the title is centered like on the "My media" cards. */
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+}
+
+/* Darkens the image a little so that the title stays readable on any image. */
+.genresSectionPlugin .genresSection-cardLink-image::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: rgba(0, 0, 0, 0.3);
+    pointer-events: none;
+}
+
+/* Title written on the image: "cardDefaultText" of the web client (2em, bold, centered) with a shadow. */
+.genresSectionPlugin .genresSection-cardLink > .genresSection-cardTitle {
+    position: relative;
+    z-index: 1;
+    max-width: 100%;
+    box-sizing: border-box;
+    padding: 0 0.4em;
+    text-align: center;
+    line-height: 1.15;
+    color: #fff;
+    text-shadow: 0 0 0.4em rgba(0, 0, 0, 0.75), 0 0.05em 0.15em rgba(0, 0, 0, 0.9);
+    overflow-wrap: break-word;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+}
+
+/* The title follows the width of the card (like the text drawn on the "My media" images), up to the 2em of the web
+   client: it keeps the same proportions on the small cards of a phone. */
+@supports (font-size: 1cqi) {
+    .genresSectionPlugin .genresSection-cardLink {
+        container-type: inline-size;
+    }
+
+    .genresSectionPlugin .genresSection-cardLink > .genresSection-cardTitle {
+        font-size: min(2em, 10cqi);
+    }
 }
 
 /* Fallback when the scroller is not upgraded by the web client (custom element unavailable). */

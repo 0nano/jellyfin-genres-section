@@ -27,7 +27,6 @@ test('renders one card per genre with the card markup of the web client', async 
     const cards = Array.from(document.querySelectorAll('.genresSection-card'));
     assert.deepEqual(cards.map((c) => c.getAttribute('data-genre-id')), ['action', 'horreur', 'science-fiction']);
     assert.deepEqual(cards.map((c) => c.querySelector('.genresSection-cardName').textContent), ['Action', 'Horreur', 'Science-Fiction']);
-    assert.deepEqual(cards.map((c) => c.querySelector('.genresSection-cardCount').textContent), ['12 films · 1 série', '1 film', '3 séries']);
 
     // Same structure and classes as the 16:9 cards of the web client (cardBuilder): same size as the other sections.
     for (const card of cards) {
@@ -35,7 +34,10 @@ test('renders one card per genre with the card markup of the web client', async 
         assert.ok(card.querySelector(':scope > .cardBox.cardBox-bottompadded > .cardScalable > .cardPadder.cardPadder-overflowBackdrop'));
         assert.ok(card.querySelector(':scope > .cardBox > .cardScalable > a.cardImageContainer.coveredImage.cardContent'));
         assert.ok(card.querySelector(':scope > .cardBox > .cardText.cardTextCentered.cardText-first > bdi'));
-        assert.ok(card.querySelector(':scope > .cardBox > .cardText.cardText-secondary > bdi'));
+        // A single line of text under the image: no secondary text (counts).
+        assert.equal(card.querySelector('.cardText-secondary'), null);
+        assert.equal(card.querySelectorAll(':scope > .cardBox > .cardText').length, 1);
+        assert.equal(card.querySelector('.cardPadder .cardImageIcon'), null);
     }
     // The cards are in the scroller of the web client, like the other home sections.
     const section = document.querySelector('.genresSectionPlugin');
@@ -53,12 +55,68 @@ test('renders one card per genre with the card markup of the web client', async 
     const link = (card) => card.querySelector('.cardImageContainer');
     assert.match(link(cards[0]).style.backgroundImage, /Items\/aaa\/Images\/Backdrop\?maxWidth=720&quality=90&tag=t1/);
     assert.match(link(cards[2]).style.backgroundImage, /Items\/ccc\/Images\/Primary/);
-    // Without image: the default background and icon of the web client.
     assert.equal(link(cards[1]).style.backgroundImage, '');
-    assert.match(link(cards[1]).className, /\bdefaultCardBackground defaultCardBackground[1-5]\b/);
-    assert.ok(cards[1].querySelector('.cardPadder .cardImageIcon'));
-    assert.equal(cards[0].querySelector('.cardPadder .cardImageIcon'), null);
     assert.equal(link(cards[0]).getAttribute('href'), 'http://jellyfin.local:8096/GenresSection/Genre?id=action');
+    // The counts are only in the tooltip.
+    assert.equal(link(cards[0]).title, 'Action (12 films · 1 série)');
+    assert.equal(link(cards[0]).getAttribute('aria-label'), 'Action (12 films · 1 série)');
+});
+
+test('the name of the genre is written in large on the image, with or without image', async () => {
+    const { document } = createHome();
+    await settle();
+
+    for (const card of document.querySelectorAll('.genresSection-card')) {
+        const link = card.querySelector('.cardImageContainer');
+        // "cardDefaultText" of the web client, inside the image container, as text of the page.
+        const title = link.querySelector(':scope > .cardText.cardDefaultText.genresSection-cardTitle > bdi');
+        assert.ok(title, card.getAttribute('data-genre-id'));
+        assert.equal(title.textContent, card.querySelector('.genresSection-cardName').textContent);
+        // The default background of the web client is always there: it shows when the image is missing or fails.
+        assert.match(link.className, /\bdefaultCardBackground defaultCardBackground[1-5]\b/);
+    }
+    const horror = document.querySelector('.genresSection-card[data-genre-id="horreur"] .cardImageContainer');
+    assert.equal(horror.style.backgroundImage, '');
+    assert.ok(!horror.classList.contains('genresSection-cardLink-image'));
+    const action = document.querySelector('.genresSection-card[data-genre-id="action"] .cardImageContainer');
+    assert.ok(action.classList.contains('genresSection-cardLink-image'));
+});
+
+test('uses English texts for an English web client', async () => {
+    const home = createHome({ lang: 'en' });
+    await settle();
+    assert.equal(home.document.querySelector('.genresSection-cardLink').title, 'Action (12 movies · 1 series)');
+});
+
+test('the section is not reloaded after a while on the home page', async () => {
+    // "Random" background mode: the server returns other images at each request.
+    let request = 0;
+    const data = () => {
+        request++;
+        return Object.assign({}, SECTION_DATA, {
+            Genres: SECTION_DATA.Genres.map((g) => Object.assign({}, g, { Image: { ItemId: 'img' + request + g.Id, ImageType: 'Backdrop', ImageTag: 't' } }))
+        });
+    };
+    const { document, window, api } = createHome({ api: { data } });
+    await settle();
+    const section = document.querySelector('.genresSectionPlugin');
+    assert.equal(api.calls.length, 1);
+
+    // Some time later the home page changes (other sections refreshed...): the cached data is used, no request.
+    window.GenresSectionPlugin.expireCache();
+    for (let i = 0; i < 3; i++) {
+        container(document).appendChild(document.createElement('span'));
+        await settle();
+    }
+    assert.equal(api.calls.length, 1);
+    assert.equal(document.querySelector('.genresSectionPlugin'), section);
+
+    // Back on the home page: the data is fetched again, but other images alone do not rebuild the section.
+    window.document.dispatchEvent(new window.Event('viewshow'));
+    await settle();
+    assert.equal(api.calls.length, 2);
+    assert.equal(document.querySelector('.genresSectionPlugin'), section);
+    assert.match(section.querySelector('.cardImageContainer').style.backgroundImage, /img1action/);
 });
 
 test('the scroller of the web client is upgraded once: a misplaced section is rebuilt, never moved', async () => {
@@ -108,16 +166,6 @@ test('the section is rebuilt when its content changes', async () => {
     assert.notEqual(updated, section);
     assert.equal(updated.querySelector('.sectionTitle').textContent, 'Par genre');
     assert.equal(document.querySelectorAll('.genresSectionPlugin').length, 1);
-});
-
-test('uses English texts for an English web client and can hide the counts', async () => {
-    let home = createHome({ lang: 'en' });
-    await settle();
-    assert.equal(home.document.querySelector('.genresSection-cardCount').textContent, '12 movies · 1 series');
-
-    home = createHome({ api: { data: Object.assign({}, SECTION_DATA, { ShowItemCount: false }) } });
-    await settle();
-    assert.equal(home.document.querySelector('.genresSection-cardCount'), null);
 });
 
 test('position 0 puts the section first and a large position puts it last', async () => {

@@ -30,10 +30,14 @@ test.after(async () => {
     }
 });
 
-async function openHome() {
-    const page = await browser.newPage({ viewport: { width: 1400, height: 900 }, locale: 'fr-FR' });
+async function openHome(options) {
+    const page = await browser.newPage({ viewport: (options && options.viewport) || { width: 1400, height: 900 }, locale: 'fr-FR' });
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
+    if (options && options.blockImages) {
+        // Simulates images that fail to load.
+        await page.route(/\/Items\/[^/]+\/Images\//, (route) => route.abort());
+    }
     await page.goto(jf.BASE + '/web/');
     await page.fill('#txtManualName', jf.USER);
     await page.fill('#txtManualPassword', jf.PASSWORD);
@@ -169,6 +173,127 @@ test('home page: the section is shown with its cards', async () => {
         assert.equal(sizes.upgraded, true);
         assert.equal(sizes.buttons, 1);
         await page.screenshot({ path: path.join(OUTPUT, 'home.png') });
+        assert.deepEqual(errors, []);
+    } finally {
+        await page.close();
+    }
+});
+
+/** Reads, in the page, how the title written on the image of each genre card is rendered. */
+function readCardTitles(page) {
+    return page.evaluate(() => Array.from(document.querySelectorAll('#indexPage:not(.hide) .genresSectionPlugin .genresSection-card')).map((card) => {
+        const link = card.querySelector('.cardImageContainer');
+        const title = link.querySelector('.genresSection-cardTitle');
+        const style = getComputedStyle(title);
+        const box = title.getBoundingClientRect();
+        const image = link.getBoundingClientRect();
+        // The element really drawn at the center of the title: the text is not hidden by anything.
+        const x = box.left + box.width / 2;
+        const y = box.top + box.height / 2;
+        const inViewport = x >= 0 && y >= 0 && x < window.innerWidth && y < window.innerHeight;
+        const hit = inViewport ? document.elementFromPoint(x, y) : null;
+        return {
+            id: card.getAttribute('data-genre-id'),
+            text: title.textContent,
+            name: card.querySelector('.genresSection-cardName').textContent,
+            secondary: card.querySelectorAll('.cardText-secondary').length,
+            fontSize: parseFloat(style.fontSize),
+            baseFontSize: parseFloat(getComputedStyle(card.querySelector('.genresSection-cardName')).fontSize),
+            fontWeight: style.fontWeight,
+            color: style.color,
+            textAlign: style.textAlign,
+            visible: box.width > 0 && box.height > 0 && style.visibility === 'visible' && style.display !== 'none',
+            inside: box.left >= image.left - 1 && box.right <= image.right + 1 && box.top >= image.top - 1 && box.bottom <= image.bottom + 1,
+            centered: Math.abs((box.left + box.right) / 2 - (image.left + image.right) / 2) < 3
+                && Math.abs((box.top + box.bottom) / 2 - (image.top + image.bottom) / 2) < 3,
+            // Only checked for the cards in the viewport (the others are scrolled out of view).
+            onTop: inViewport ? (hit === title || title.contains(hit)) : null,
+            background: getComputedStyle(link).backgroundColor,
+            hasImage: getComputedStyle(link).backgroundImage !== 'none'
+        };
+    }));
+}
+
+function assertCardTitles(cards, expectImages) {
+    assert.ok(cards.length >= 5, JSON.stringify(cards));
+    assert.ok(cards.filter((card) => card.onTop === true).length >= 3, JSON.stringify(cards));
+    for (const card of cards) {
+        const label = JSON.stringify(card);
+        assert.equal(card.text, card.name, label);
+        assert.equal(card.secondary, 0, label);
+        assert.ok(card.fontSize >= card.baseFontSize * 1.3, label);
+        assert.ok(Number(card.fontWeight) >= 700, label);
+        assert.equal(card.color, 'rgb(255, 255, 255)', label);
+        assert.equal(card.textAlign, 'center', label);
+        assert.ok(card.visible && card.inside && card.centered && card.onTop !== false, label);
+        // Default background of the web client under the image (and alone without image).
+        assert.notEqual(card.background, 'rgba(0, 0, 0, 0)', label);
+        if (expectImages) {
+            assert.ok(card.hasImage, label);
+        }
+    }
+}
+
+test('home page: the genre name is written in large on the image of each card', async () => {
+    const { page, errors } = await openHome();
+    try {
+        await page.waitForFunction(() => document.querySelectorAll('.genresSectionPlugin .cardImageContainer').length > 0);
+        const cards = await readCardTitles(page);
+        assertCardTitles(cards, true);
+        assert.ok(cards.some((c) => c.text === 'Policier' || c.text === 'Comédie'), JSON.stringify(cards.map((c) => c.text)));
+        await page.locator('.genresSectionPlugin').screenshot({ path: path.join(OUTPUT, 'cards.png') });
+        assert.deepEqual(errors, []);
+    } finally {
+        await page.close();
+    }
+});
+
+test('home page: the genre name stays readable when the images fail to load', async () => {
+    const { page, errors } = await openHome({ blockImages: true });
+    try {
+        assertCardTitles(await readCardTitles(page), false);
+        await page.locator('.genresSectionPlugin').screenshot({ path: path.join(OUTPUT, 'cards-without-images.png') });
+        assert.deepEqual(errors, []);
+    } finally {
+        await page.close();
+    }
+});
+
+test('home page: the genre name fits the small cards of a phone', async () => {
+    const { page } = await openHome({ viewport: { width: 390, height: 844 } });
+    try {
+        const cards = await readCardTitles(page);
+        for (const card of cards) {
+            assert.ok(card.visible && card.inside && card.centered, JSON.stringify(card));
+            // Smaller than on a large screen, still clearly larger than the text under the card.
+            assert.ok(card.fontSize >= card.baseFontSize * 1.3, JSON.stringify(card));
+        }
+        await page.screenshot({ path: path.join(OUTPUT, 'home-phone.png') });
+    } finally {
+        await page.close();
+    }
+});
+
+test('home page: the section is not reloaded on its own', async () => {
+    const { page, errors } = await openHome();
+    try {
+        const requests = [];
+        page.on('request', (request) => {
+            if (request.url().includes('/GenresSection/Section')) {
+                requests.push(request.url());
+            }
+        });
+        await page.evaluate(() => {
+            document.querySelector('.genresSectionPlugin').genresSectionMarker = true;
+            // As after some time on the home page.
+            window.GenresSectionPlugin.expireCache();
+        });
+        // The home page changes (scrolling, other sections...).
+        await page.mouse.wheel(0, 600);
+        await page.evaluate(() => document.querySelector('#homeTab .sections').appendChild(document.createElement('span')));
+        await page.waitForTimeout(3000);
+        assert.equal(requests.length, 0);
+        assert.equal(await page.evaluate(() => document.querySelector('.genresSectionPlugin').genresSectionMarker === true), true);
         assert.deepEqual(errors, []);
     } finally {
         await page.close();

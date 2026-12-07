@@ -125,7 +125,7 @@ public class GenreSectionService
         var itemTypes = GetItemTypes(configuration);
         if (!configuration.ShowSection || itemTypes.Count == 0)
         {
-            return new GenreSection(false, title, position, configuration.ShowItemCount, []);
+            return new GenreSection(false, title, position, []);
         }
 
         var libraryGenres = GetLibraryGenres(userId);
@@ -144,7 +144,7 @@ public class GenreSectionService
             cards.Add(new GenreCard(genre.Id, genre.Name, movieCount, seriesCount, image, matched));
         }
 
-        return new GenreSection(true, title, position, configuration.ShowItemCount, cards);
+        return new GenreSection(true, title, position, cards);
     }
 
     /// <summary>
