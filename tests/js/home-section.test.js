@@ -26,18 +26,19 @@ test('renders one card per genre with the card markup of the web client', async 
 
     const cards = Array.from(document.querySelectorAll('.genresSection-card'));
     assert.deepEqual(cards.map((c) => c.getAttribute('data-genre-id')), ['action', 'horreur', 'science-fiction']);
-    assert.deepEqual(cards.map((c) => c.querySelector('.genresSection-cardName').textContent), ['Action', 'Horreur', 'Science-Fiction']);
+    assert.deepEqual(cards.map((c) => c.querySelector('.genresSection-cardTitle').textContent), ['Action', 'Horreur', 'Science-Fiction']);
 
     // Same structure and classes as the 16:9 cards of the web client (cardBuilder): same size as the other sections.
     for (const card of cards) {
         assert.ok(card.matches('.card.overflowBackdropCard.card-hoverable'), card.className);
         assert.ok(card.querySelector(':scope > .cardBox.cardBox-bottompadded > .cardScalable > .cardPadder.cardPadder-overflowBackdrop'));
         assert.ok(card.querySelector(':scope > .cardBox > .cardScalable > a.cardImageContainer.coveredImage.cardContent'));
-        assert.ok(card.querySelector(':scope > .cardBox > .cardText.cardTextCentered.cardText-first > bdi'));
-        // A single line of text under the image: no secondary text (counts).
-        assert.equal(card.querySelector('.cardText-secondary'), null);
-        assert.equal(card.querySelectorAll(':scope > .cardBox > .cardText').length, 1);
-        assert.equal(card.querySelector('.cardPadder .cardImageIcon'), null);
+        // No text under the image (neither the name nor the counts), and no icon: only the title on the image.
+        assert.equal(card.querySelectorAll(':scope > .cardBox > .cardText').length, 0);
+        assert.equal(card.querySelector('.cardText-first, .cardText-secondary'), null);
+        assert.equal(card.querySelector('.cardImageIcon'), null);
+        assert.equal(card.querySelector('.cardPadder').childNodes.length, 0);
+        assert.equal(card.querySelectorAll('.cardText').length, 1);
     }
     // The cards are in the scroller of the web client, like the other home sections.
     const section = document.querySelector('.genresSectionPlugin');
@@ -71,7 +72,8 @@ test('the name of the genre is written in large on the image, with or without im
         // "cardDefaultText" of the web client, inside the image container, as text of the page.
         const title = link.querySelector(':scope > .cardText.cardDefaultText.genresSection-cardTitle > bdi');
         assert.ok(title, card.getAttribute('data-genre-id'));
-        assert.equal(title.textContent, card.querySelector('.genresSection-cardName').textContent);
+        assert.equal(title.textContent.length > 0, true);
+        assert.equal(link.textContent, title.textContent);
         // The default background of the web client is always there: it shows when the image is missing or fails.
         assert.match(link.className, /\bdefaultCardBackground defaultCardBackground[1-5]\b/);
     }
@@ -347,7 +349,7 @@ test('genre names are rendered as text (no HTML injection)', async () => {
 
     assert.equal(document.querySelector('.genresSectionPlugin img'), null);
     assert.equal(document.querySelector('.genresSectionPlugin b'), null);
-    assert.equal(document.querySelector('.genresSection-cardName').textContent, '<img src=x onerror="window.hacked=1">');
+    assert.equal(document.querySelector('.genresSection-cardTitle').textContent, '<img src=x onerror="window.hacked=1">');
     assert.equal(window.hacked, undefined);
 });
 

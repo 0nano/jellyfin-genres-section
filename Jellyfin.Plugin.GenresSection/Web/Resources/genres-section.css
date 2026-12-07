@@ -19,6 +19,21 @@
     color: #fff;
 }
 
+/* Only the title is shown in the middle of the card: no "missing image" icon (drawn as "?" when the icon font lacks
+   it) nor other content that the web client or a theme could add to the cards. */
+.genresSectionPlugin .genresSection-card .cardPadder > *,
+.genresSectionPlugin .genresSection-card .cardImageIcon,
+.genresSectionPlugin .genresSection-card .cardIndicators,
+.genresSectionPlugin .genresSection-card .cardOverlayContainer {
+    display: none !important;
+}
+
+.genresSectionPlugin .genresSection-card .cardPadder::before,
+.genresSectionPlugin .genresSection-card .cardPadder::after,
+.genresSectionPlugin .genresSection-card .cardImageContainer::after {
+    content: none !important;
+}
+
 /* Darkens the image a little so that the title stays readable on any image. */
 .genresSectionPlugin .genresSection-cardLink-image::before {
     content: '';

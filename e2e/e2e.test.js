@@ -125,7 +125,7 @@ test('the genre items separate movies and series', async () => {
 test('home page: the section is shown with its cards', async () => {
     const { page, errors } = await openHome();
     try {
-        const titles = await page.$$eval('#indexPage:not(.hide) .genresSection-cardName', (els) => els.map((e) => e.textContent));
+        const titles = await page.$$eval('#indexPage:not(.hide) .genresSection-cardTitle', (els) => els.map((e) => e.textContent));
         assert.ok(titles.includes('Horreur'));
         assert.ok(titles.includes('Science-Fiction'));
         assert.ok(!titles.includes('Aventure'));
@@ -195,10 +195,22 @@ function readCardTitles(page) {
         return {
             id: card.getAttribute('data-genre-id'),
             text: title.textContent,
-            name: card.querySelector('.genresSection-cardName').textContent,
+            // Everything written in the card, as displayed: only the title.
+            cardText: card.innerText.trim(),
+            textBelow: card.querySelectorAll(':scope > .cardBox > .cardText').length,
+            // A "missing image" icon added to the card (by the web client or a theme) is never displayed.
+            iconVisible: (() => {
+                const icon = document.createElement('span');
+                icon.className = 'cardImageIcon material-icons theaters';
+                card.querySelector('.cardPadder').appendChild(icon);
+                const visible = getComputedStyle(icon).display !== 'none';
+                icon.remove();
+                return visible;
+            })(),
             secondary: card.querySelectorAll('.cardText-secondary').length,
             fontSize: parseFloat(style.fontSize),
-            baseFontSize: parseFloat(getComputedStyle(card.querySelector('.genresSection-cardName')).fontSize),
+            // Size of the normal text of the page.
+            baseFontSize: parseFloat(getComputedStyle(document.body).fontSize),
             fontWeight: style.fontWeight,
             color: style.color,
             textAlign: style.textAlign,
@@ -219,7 +231,9 @@ function assertCardTitles(cards, expectImages) {
     assert.ok(cards.filter((card) => card.onTop === true).length >= 3, JSON.stringify(cards));
     for (const card of cards) {
         const label = JSON.stringify(card);
-        assert.equal(card.text, card.name, label);
+        assert.equal(card.cardText, card.text, label);
+        assert.equal(card.textBelow, 0, label);
+        assert.equal(card.iconVisible, false, label);
         assert.equal(card.secondary, 0, label);
         assert.ok(card.fontSize >= card.baseFontSize * 1.3, label);
         assert.ok(Number(card.fontWeight) >= 700, label);
