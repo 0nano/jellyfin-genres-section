@@ -123,6 +123,14 @@ if [ "$SCENARIO" = "hss" ]; then
     cp "$WORK/third-party/home-sections/Jellyfin.Plugin.HomeScreenSections.dll" "$DATA/config/plugins/HomeScreenSections/"
 fi
 
+# A popular theme (custom CSS) to check that the cards stay right with it.
+THEME_DIR="$WORK/src/elegantfin"
+if [ ! -d "$THEME_DIR" ]; then
+    mkdir -p "$WORK/src"
+    git clone -q --depth 1 https://github.com/lscambo13/ElegantFin.git "$THEME_DIR" || echo "ElegantFin not available: theme test skipped"
+fi
+export THEME_CSS="${THEME_CSS:-$THEME_DIR/Theme/ElegantFin-theme-nightly.css}"
+
 echo "==> Starting $IMAGE ($SCENARIO)"
 docker run -d --name "$CONTAINER" -p "$PORT:8096" \
     -v "$DATA/config:/config" -v "$DATA/cache:/cache" -v "$WORK/media:/media:ro" "$IMAGE" > /dev/null

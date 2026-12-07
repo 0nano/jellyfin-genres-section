@@ -44,8 +44,14 @@
     pointer-events: none;
 }
 
-/* Title written on the image: "cardDefaultText" of the web client (2em, bold, centered) with a shadow. */
+/* Title written on the image: same style as the "cardDefaultText" of the web client (2em, bold, centered), with a
+   shadow. Its own class: themes restyle "cardDefaultText" as the placeholder of a missing image (ElegantFin hides the
+   text and draws a "?"). */
 .genresSectionPlugin .genresSection-cardLink > .genresSection-cardTitle {
+    font-size: 2em;
+    font-weight: 700;
+    white-space: normal;
+    margin: 0;
     position: relative;
     z-index: 1;
     max-width: 100%;
@@ -60,6 +66,11 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     overflow: hidden;
+}
+
+.genresSectionPlugin .genresSection-cardLink > .genresSection-cardTitle::before,
+.genresSectionPlugin .genresSection-cardLink > .genresSection-cardTitle::after {
+    content: none !important;
 }
 
 /* The title follows the width of the card (like the text drawn on the "My media" images), up to the 2em of the web

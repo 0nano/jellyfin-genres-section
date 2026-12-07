@@ -8,6 +8,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const jf = require('./jellyfin');
@@ -285,6 +286,50 @@ test('home page: the genre name fits the small cards of a phone', async () => {
         await page.screenshot({ path: path.join(OUTPUT, 'home-phone.png') });
     } finally {
         await page.close();
+    }
+});
+
+test('home page: with the ElegantFin theme, the cards show only their title (no "?")', { skip: !fs.existsSync(process.env.THEME_CSS || '') }, async () => {
+    // Installed like a user does: Dashboard > General > Custom CSS.
+    const branding = await jf.request('GET', '/System/Configuration/branding', { token: session.token });
+    await jf.request('POST', '/System/Configuration/branding', {
+        token: session.token,
+        json: Object.assign({}, branding, { CustomCss: fs.readFileSync(process.env.THEME_CSS, 'utf8') })
+    });
+    const { page, errors } = await openHome();
+    try {
+        await page.waitForFunction(() => Array.from(document.styleSheets).some((sheet) => {
+            try {
+                return Array.from(sheet.cssRules).some((rule) => rule.cssText.includes('cardDefaultText'));
+            } catch (e) {
+                return false;
+            }
+        }) && document.querySelectorAll('style').length > 0, null, { timeout: 15000 });
+        await page.waitForTimeout(1000);
+        const cards = await page.evaluate(() => Array.from(document.querySelectorAll('#indexPage:not(.hide) .genresSectionPlugin .genresSection-card')).map((card) => {
+            const generated = [];
+            for (const el of [card, ...card.querySelectorAll('*')]) {
+                for (const pseudo of ['::before', '::after']) {
+                    const content = getComputedStyle(el, pseudo).content;
+                    if (content && content !== 'none' && content !== 'normal' && content !== '""') {
+                        generated.push(el.className + pseudo + ' ' + content);
+                    }
+                }
+            }
+            const title = card.querySelector('.genresSection-cardTitle');
+            return { text: card.innerText.trim(), title: title.textContent, color: getComputedStyle(title).color, generated };
+        }));
+        assert.ok(cards.length >= 5);
+        for (const card of cards) {
+            assert.equal(card.text, card.title, JSON.stringify(card));
+            assert.notEqual(card.color, 'rgba(0, 0, 0, 0)', JSON.stringify(card));
+            assert.ok(!card.generated.some((g) => g.includes('?')), JSON.stringify(card));
+        }
+        await page.locator('.genresSectionPlugin').screenshot({ path: path.join(OUTPUT, 'cards-elegantfin.png') });
+        assert.deepEqual(errors, []);
+    } finally {
+        await page.close();
+        await jf.request('POST', '/System/Configuration/branding', { token: session.token, json: Object.assign({}, branding, { CustomCss: branding.CustomCss || '' }) });
     }
 });
 

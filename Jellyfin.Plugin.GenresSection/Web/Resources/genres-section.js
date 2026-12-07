@@ -243,8 +243,8 @@
      * cards have the size of the other 16:9 cards of the home page (My media, Continue watching...), whatever the
      * screen size, and get the same hover effect and text style.
      *
-     * The name of the genre is written in large on the image ("cardDefaultText" of the web client, the text it shows
-     * on cards without image), and only there: no text under the card, no icon. The text is part of the page, not of
+     * The name of the genre is written in large on the image, styled like the "cardDefaultText" of the web client (the
+     * text it shows on cards without image), and only there: no text under the card, no icon. The text is part of the page, not of
      * the image: it stays when the image is missing or fails to load, on the default card background of the web client.
      */
     function createCard(api, card) {
@@ -278,7 +278,8 @@
             link.style.backgroundImage = 'url("' + url.replace(/"/g, '%22') + '")';
         }
         var title = document.createElement('div');
-        title.className = 'cardText cardDefaultText genresSection-cardTitle';
+        // Not "cardDefaultText": themes style it as the placeholder of a missing image (ElegantFin draws a "?").
+        title.className = 'genresSection-cardTitle';
         var titleBdi = document.createElement('bdi');
         titleBdi.textContent = card.Name;
         title.appendChild(titleBdi);

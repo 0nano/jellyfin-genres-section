@@ -38,7 +38,7 @@ test('renders one card per genre with the card markup of the web client', async 
         assert.equal(card.querySelector('.cardText-first, .cardText-secondary'), null);
         assert.equal(card.querySelector('.cardImageIcon'), null);
         assert.equal(card.querySelector('.cardPadder').childNodes.length, 0);
-        assert.equal(card.querySelectorAll('.cardText').length, 1);
+        assert.equal(card.querySelectorAll('.cardText').length, 0);
     }
     // The cards are in the scroller of the web client, like the other home sections.
     const section = document.querySelector('.genresSectionPlugin');
@@ -69,8 +69,10 @@ test('the name of the genre is written in large on the image, with or without im
 
     for (const card of document.querySelectorAll('.genresSection-card')) {
         const link = card.querySelector('.cardImageContainer');
-        // "cardDefaultText" of the web client, inside the image container, as text of the page.
-        const title = link.querySelector(':scope > .cardText.cardDefaultText.genresSection-cardTitle > bdi');
+        // Inside the image container, as text of the page. Not the "cardDefaultText" of the web client, which themes
+        // restyle as the placeholder of a missing image (ElegantFin hides it and draws a "?").
+        const title = link.querySelector(':scope > .genresSection-cardTitle > bdi');
+        assert.equal(link.querySelector('.cardDefaultText, .cardText'), null);
         assert.ok(title, card.getAttribute('data-genre-id'));
         assert.equal(title.textContent.length > 0, true);
         assert.equal(link.textContent, title.textContent);
