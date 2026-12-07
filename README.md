@@ -17,7 +17,11 @@ L'extension est construite sur le [modèle officiel d'extension Jellyfin](https:
   survol et mêmes boutons de défilement que les autres sections 16:9 de l'accueil, quelle que soit la taille de l'écran.
 - Image de fond tirée d'un film ou d'une série du genre (fond, vignette ou affiche), choisie au hasard, la plus récente ou
   la mieux notée.
-- Nombre de films et de séries affiché sur chaque carte (optionnel).
+- Nom du genre écrit en grand sur l'image de la carte, comme sur les cartes « Mes médias », et rappelé sous la carte.
+  Le texte fait partie de la page : il reste lisible si l'image manque ou ne se charge pas (fond par défaut de
+  Jellyfin). Le nombre de films et de séries apparaît dans l'infobulle de la carte.
+- La section ne se recharge pas d'elle-même : ses données sont relues seulement en revenant sur l'accueil, et elle n'est
+  reconstruite que si son contenu change (titre, genres, position), pas pour un simple changement d'image aléatoire.
 - Page de genre : sections « Films » et « Séries » distinctes avec compteurs, liens d'accès rapide et tri (nom, année,
   note, date d'ajout). Un clic sur une affiche ouvre la fiche Jellyfin de l'élément.
 - 16 genres proposés par défaut et pré-remplis : Action, Aventure, Animation, Comédie, Policier, Documentaire, Drame,
@@ -73,7 +77,6 @@ dès qu'il y a au moins un genre à afficher.
 | Position | Index de la section parmi les sections de l'accueil (0 = en premier, 1 = après la première, …). |
 | Inclure les films / les séries | Types d'éléments pris en compte. |
 | Masquer les genres vides | Ne pas afficher de carte pour un genre sans élément. |
-| Afficher le nombre d'éléments | Affiche « 3 films · 1 série » sur les cartes. |
 | Image de fond | Aléatoire, ajout le plus récent ou mieux noté. |
 | Séparateur des variantes | Caractère séparant les variantes d'un motif (`;` par défaut). |
 | Genres | Liste des genres : activé, nom affiché, motif, ordre. |
