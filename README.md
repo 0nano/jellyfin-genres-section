@@ -17,6 +17,8 @@ L'extension est construite sur le [modèle officiel d'extension Jellyfin](https:
   survol et mêmes boutons de défilement que les autres sections 16:9 de l'accueil, quelle que soit la taille de l'écran.
 - Image de fond tirée d'un film ou d'une série du genre (fond, vignette ou affiche), choisie au hasard, la plus récente ou
   la mieux notée.
+- L'image est toujours affichée en entier, sans être rognée ni zoomée, quelles que soient ses proportions (image en
+  4:3, affiche…). L'espace restant est rempli par la même image floutée et assombrie.
 - Nom du genre écrit en grand sur l'image de la carte, comme sur les cartes « Mes médias » (seul texte de la carte :
   ni texte en dessous, ni icône ; compatible avec les thèmes comme ElegantFin, testé dans les tests de bout en bout). Le texte fait partie de la page : il reste lisible si l'image manque ou ne se charge pas (fond par défaut de
   Jellyfin). Le nombre de films et de séries apparaît dans l'infobulle de la carte.

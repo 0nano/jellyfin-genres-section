@@ -130,7 +130,7 @@ test('home page: the section is shown with its cards', async () => {
         assert.ok(titles.includes('Horreur'));
         assert.ok(titles.includes('Science-Fiction'));
         assert.ok(!titles.includes('Aventure'));
-        const image = await page.$eval('.genresSection-card[data-genre-id="horreur"] .cardImageContainer', (e) => e.style.backgroundImage);
+        const image = await page.$eval('.genresSection-card[data-genre-id="horreur"] .genresSection-cardImage', (e) => e.style.backgroundImage);
         assert.match(image, /\/Items\/[0-9a-f]+\/Images\/(Backdrop|Thumb|Primary)/);
 
         if (SCENARIO === 'hss') {
@@ -222,7 +222,7 @@ function readCardTitles(page) {
             // Only checked for the cards in the viewport (the others are scrolled out of view).
             onTop: inViewport ? (hit === title || title.contains(hit)) : null,
             background: getComputedStyle(link).backgroundColor,
-            hasImage: getComputedStyle(link).backgroundImage !== 'none'
+            hasImage: !!link.querySelector('.genresSection-cardImage') && getComputedStyle(link.querySelector('.genresSection-cardImage')).backgroundImage !== 'none'
         };
     }));
 }
@@ -330,6 +330,63 @@ test('home page: with the ElegantFin theme, the cards show only their title (no 
     } finally {
         await page.close();
         await jf.request('POST', '/System/Configuration/branding', { token: session.token, json: Object.assign({}, branding, { CustomCss: branding.CustomCss || '' }) });
+    }
+});
+
+test('home page: an image that is not 16:9 is shown whole, not cropped nor zoomed', async () => {
+    // The only Western movie (Unforgiven) has a 4:3 backdrop with a red band at the top and a blue one at the bottom.
+    const { page, errors } = await openHome();
+    try {
+        const card = '.genresSectionPlugin .genresSection-card[data-genre-id="western"]';
+        await page.waitForSelector(card);
+        // Shown first so that it is in the viewport (presentation only).
+        await page.evaluate((selector) => {
+            const element = document.querySelector(selector);
+            element.parentNode.insertBefore(element, element.parentNode.firstChild);
+        }, card);
+        await page.waitForTimeout(1000);
+
+        // Pixels of the card as displayed: both bands are visible, so the image is not cropped.
+        const screenshot = await page.locator(card + ' .cardImageContainer').screenshot();
+        const pixels = await page.evaluate(async (data) => {
+            const img = new Image();
+            await new Promise((resolve) => {
+                img.onload = resolve;
+                img.src = 'data:image/png;base64,' + data;
+            });
+            const canvas = document.createElement('canvas');
+            canvas.width = img.width;
+            canvas.height = img.height;
+            const context = canvas.getContext('2d');
+            context.drawImage(img, 0, 0);
+            const at = (x, y) => Array.from(context.getImageData(Math.round(x * (img.width - 1)), Math.round(y * (img.height - 1)), 1, 1).data.slice(0, 3));
+            return { top: at(0.5, 0.03), bottom: at(0.5, 0.97) };
+        }, screenshot.toString('base64'));
+        await page.locator(card).screenshot({ path: path.join(OUTPUT, 'card-4-3.png') });
+        const [tr, tg, tb] = pixels.top;
+        const [br, bg, bb] = pixels.bottom;
+        assert.ok(tr > tg + 50 && tr > tb + 50, 'red band at the top: ' + JSON.stringify(pixels));
+        assert.ok(bb > br + 50 && bb > bg + 50, 'blue band at the bottom: ' + JSON.stringify(pixels));
+
+        // The image is the 4:3 backdrop, shown with "contain" over a blurred copy of itself.
+        const layout = await page.evaluate(async (selector) => {
+            const element = document.querySelector(selector);
+            const image = element.querySelector('.genresSection-cardImage');
+            const url = getComputedStyle(image).backgroundImage.replace(/^url\("?|"?\)$/g, '');
+            const natural = await new Promise((resolve, reject) => {
+                const img = new Image();
+                img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
+                img.onerror = reject;
+                img.src = url;
+            });
+            return { natural, backgroundSize: getComputedStyle(image).backgroundSize, fill: !!element.querySelector('.genresSection-cardFill') };
+        }, card);
+        assert.equal(layout.natural.width * 3, layout.natural.height * 4, JSON.stringify(layout));
+        assert.equal(layout.backgroundSize, 'contain');
+        assert.equal(layout.fill, true);
+        assert.deepEqual(errors, []);
+    } finally {
+        await page.close();
     }
 });
 

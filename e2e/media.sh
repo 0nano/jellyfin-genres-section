@@ -11,6 +11,13 @@ image() { # $1 path, $2 size, $3 color
     "$FFMPEG" -loglevel error -y -f lavfi -i "color=c=$3:s=$2" -frames:v 1 "$1"
 }
 
+# 4:3 image with a red band at the top and a blue band at the bottom. In a 16:9 card, an image covering the card is
+# cropped at the top and bottom: both bands are only visible when the image is shown whole.
+image_4_3() { # $1 path, $2 color
+    "$FFMPEG" -loglevel error -y -f lavfi -i "color=c=$2:s=960x720" \
+        -vf "drawbox=x=0:y=0:w=960:h=60:color=red:t=fill,drawbox=x=0:y=660:w=960:h=60:color=blue:t=fill" -frames:v 1 "$1"
+}
+
 video() { # $1 path, $2 color
     "$FFMPEG" -loglevel error -y -f lavfi -i "color=c=$2:s=320x180:d=1" -c:v libx264 -pix_fmt yuv420p "$1"
 }
@@ -20,12 +27,16 @@ genres_xml() {
     for g in $1; do echo "  <genre>${g//&/&amp;}</genre>"; done
 }
 
-movie() { # $1 title, $2 year, $3 genres (| separated)
+movie() { # $1 title, $2 year, $3 genres (| separated), $4 "4:3" for a 4:3 backdrop
     local dir="$ROOT/movies/$1 ($2)"
     local color=${COLORS[$((i % ${#COLORS[@]}))]}; i=$((i + 1))
     mkdir -p "$dir"
     video "$dir/$1 ($2).mkv" "$color"
-    image "$dir/fanart.jpg" 1280x720 "$color"
+    if [ "${4:-}" = "4:3" ]; then
+        image_4_3 "$dir/fanart.jpg" "$color"
+    else
+        image "$dir/fanart.jpg" 1280x720 "$color"
+    fi
     image "$dir/poster.jpg" 400x600 "$color"
     { echo "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>"; echo "<movie>"; echo "  <title>$1</title>"; echo "  <year>$2</year>"; echo "  <rating>7.$i</rating>"; genres_xml "$3"; echo "</movie>"; } > "$dir/movie.nfo"
 }
@@ -47,7 +58,7 @@ movie "Halloween" 1978 "Épouvante-horreur"
 movie "Die Hard" 1988 "Action|Thriller"
 movie "Superbad" 2007 "Comedy"
 movie "Amélie" 2001 "Comédie|Romance"
-movie "Unforgiven" 1992 "Western|Drama"
+movie "Unforgiven" 1992 "Western|Drama" "4:3"
 series "The Expanse" 2015 "Sci-Fi & Fantasy|Drama"
 series "Stranger Things" 2016 "Sci-Fi & Fantasy|Horror|Mystery"
 series "Friends" 1994 "Comédie"

@@ -91,11 +91,13 @@ build_third_party() { # $1 name, $2 git url, $3 project path inside the reposito
     dotnet publish "$source/$project" -c Release -p:JellyfinVersion="$JELLYFIN_NUGET_VERSION" -o "$WORK/third-party/$name" > "$WORK/build-$name.log"
 }
 
-if [ ! -f "$WORK/media/.ready" ]; then
+# The media are generated again when media.sh changes.
+MEDIA_VERSION="$(sha1sum "$E2E/media.sh" | cut -d' ' -f1)"
+if [ "$(cat "$WORK/media/.ready" 2>/dev/null)" != "$MEDIA_VERSION" ]; then
     echo "==> Generating the test media"
     mkdir -p "$WORK/media"
     docker run --rm -v "$WORK/media:/media" -v "$E2E/media.sh:/media.sh:ro" --entrypoint bash "$IMAGE" /media.sh
-    touch "$WORK/media/.ready"
+    echo "$MEDIA_VERSION" > "$WORK/media/.ready"
 fi
 
 DATA="$WORK/$SCENARIO"

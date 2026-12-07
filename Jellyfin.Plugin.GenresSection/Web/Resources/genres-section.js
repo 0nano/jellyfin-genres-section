@@ -268,14 +268,29 @@
         var counts = formatCounts(card);
         var link = document.createElement('a');
         // The default background shows under the image, and alone when there is no image or it fails to load.
-        link.className = 'cardImageContainer coveredImage cardContent genresSection-cardLink defaultCardBackground defaultCardBackground'
+        // Not "coveredImage": the image is shown whole (see below), not cropped to the card.
+        link.className = 'cardImageContainer cardContent genresSection-cardLink defaultCardBackground defaultCardBackground'
             + ((hashCode(card.Id) % 5) + 1);
         link.href = getGenrePageUrl(api, card);
         link.title = counts ? card.Name + ' (' + counts + ')' : card.Name;
         link.setAttribute('aria-label', link.title);
         if (url) {
+            // The image is shown whole ("contain"): an image that is not 16:9 (4:3 backdrop, poster...) is neither
+            // cropped nor zoomed. Behind it, the same image blurred and darkened fills the rest of the card instead of
+            // empty bands. A shade above both keeps the title readable.
+            var cssUrl = 'url("' + url.replace(/"/g, '%22') + '")';
             link.classList.add('genresSection-cardLink-image');
-            link.style.backgroundImage = 'url("' + url.replace(/"/g, '%22') + '")';
+            var fill = document.createElement('div');
+            fill.className = 'genresSection-cardFill';
+            fill.style.backgroundImage = cssUrl;
+            link.appendChild(fill);
+            var image = document.createElement('div');
+            image.className = 'genresSection-cardImage';
+            image.style.backgroundImage = cssUrl;
+            link.appendChild(image);
+            var shade = document.createElement('div');
+            shade.className = 'genresSection-cardShade';
+            link.appendChild(shade);
         }
         var title = document.createElement('div');
         // Not "cardDefaultText": themes style it as the placeholder of a missing image (ElegantFin draws a "?").
