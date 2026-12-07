@@ -32,7 +32,7 @@ test('renders one card per genre with the card markup of the web client', async 
     for (const card of cards) {
         assert.ok(card.matches('.card.overflowBackdropCard.card-hoverable'), card.className);
         assert.ok(card.querySelector(':scope > .cardBox.cardBox-bottompadded > .cardScalable > .cardPadder.cardPadder-overflowBackdrop'));
-        assert.ok(card.querySelector(':scope > .cardBox > .cardScalable > a.cardImageContainer.coveredImage.cardContent'));
+        assert.ok(card.querySelector(':scope > .cardBox > .cardScalable > a.cardImageContainer.cardContent'));
         // No text under the image (neither the name nor the counts), and no icon: only the title on the image.
         assert.equal(card.querySelectorAll(':scope > .cardBox > .cardText').length, 0);
         assert.equal(card.querySelector('.cardText-first, .cardText-secondary'), null);
@@ -54,9 +54,20 @@ test('renders one card per genre with the card markup of the web client', async 
     assert.equal(await slider.resume({ refresh: true }), false);
 
     const link = (card) => card.querySelector('.cardImageContainer');
-    assert.match(link(cards[0]).style.backgroundImage, /Items\/aaa\/Images\/Backdrop\?maxWidth=720&quality=90&tag=t1/);
-    assert.match(link(cards[2]).style.backgroundImage, /Items\/ccc\/Images\/Primary/);
-    assert.equal(link(cards[1]).style.backgroundImage, '');
+    const image = (card) => card.querySelector('.cardImageContainer > .genresSection-cardImage');
+    assert.match(image(cards[0]).style.backgroundImage, /Items\/aaa\/Images\/Backdrop\?maxWidth=720&quality=90&tag=t1/);
+    assert.match(image(cards[2]).style.backgroundImage, /Items\/ccc\/Images\/Primary/);
+    assert.equal(image(cards[1]), null);
+    // The image is shown whole, not cropped to the card: no "coveredImage" (background-size: cover) of the web client.
+    for (const card of cards) {
+        assert.ok(!link(card).classList.contains('coveredImage'));
+        assert.equal(link(card).style.backgroundImage, '');
+    }
+    // Layers of a card with an image: blurred fill, whole image, shade, then the title on top.
+    assert.deepEqual(Array.from(link(cards[0]).children).map((e) => e.className),
+        ['genresSection-cardFill', 'genresSection-cardImage', 'genresSection-cardShade', 'genresSection-cardTitle']);
+    assert.equal(cards[0].querySelector('.genresSection-cardFill').style.backgroundImage, image(cards[0]).style.backgroundImage);
+    assert.deepEqual(Array.from(link(cards[1]).children).map((e) => e.className), ['genresSection-cardTitle']);
     assert.equal(link(cards[0]).getAttribute('href'), 'http://jellyfin.local:8096/GenresSection/Genre?id=action');
     // The counts are only in the tooltip.
     assert.equal(link(cards[0]).title, 'Action (12 films · 1 série)');
@@ -80,7 +91,7 @@ test('the name of the genre is written in large on the image, with or without im
         assert.match(link.className, /\bdefaultCardBackground defaultCardBackground[1-5]\b/);
     }
     const horror = document.querySelector('.genresSection-card[data-genre-id="horreur"] .cardImageContainer');
-    assert.equal(horror.style.backgroundImage, '');
+    assert.equal(horror.querySelector('.genresSection-cardImage'), null);
     assert.ok(!horror.classList.contains('genresSection-cardLink-image'));
     const action = document.querySelector('.genresSection-card[data-genre-id="action"] .cardImageContainer');
     assert.ok(action.classList.contains('genresSection-cardLink-image'));
@@ -120,7 +131,7 @@ test('the section is not reloaded after a while on the home page', async () => {
     await settle();
     assert.equal(api.calls.length, 2);
     assert.equal(document.querySelector('.genresSectionPlugin'), section);
-    assert.match(section.querySelector('.cardImageContainer').style.backgroundImage, /img1action/);
+    assert.match(section.querySelector('.genresSection-cardImage').style.backgroundImage, /img1action/);
 });
 
 test('the scroller of the web client is upgraded once: a misplaced section is rebuilt, never moved', async () => {

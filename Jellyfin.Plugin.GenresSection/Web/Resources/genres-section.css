@@ -17,6 +17,8 @@
     align-items: center;
     justify-content: center;
     color: #fff;
+    /* Clips the blurred image layer, even if a theme changes the "contain" of the image container. */
+    overflow: hidden;
 }
 
 /* Only the title is shown in the middle of the card: no "missing image" icon (drawn as "?" when the icon font lacks
@@ -30,18 +32,38 @@
 
 .genresSectionPlugin .genresSection-card .cardPadder::before,
 .genresSectionPlugin .genresSection-card .cardPadder::after,
+.genresSectionPlugin .genresSection-card .cardImageContainer::before,
 .genresSectionPlugin .genresSection-card .cardImageContainer::after {
     content: none !important;
 }
 
-/* Darkens the image a little so that the title stays readable on any image. */
-.genresSectionPlugin .genresSection-cardLink-image::before {
-    content: '';
+/* Image layers, under the title. */
+.genresSectionPlugin .genresSection-cardLink > .genresSection-cardFill,
+.genresSectionPlugin .genresSection-cardLink > .genresSection-cardImage,
+.genresSectionPlugin .genresSection-cardLink > .genresSection-cardShade {
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    background: rgba(0, 0, 0, 0.3);
+    background-position: center;
+    background-repeat: no-repeat;
     pointer-events: none;
+}
+
+/* The whole image, never cropped nor zoomed, whatever its proportions. */
+.genresSectionPlugin .genresSection-cardLink > .genresSection-cardImage {
+    background-size: contain;
+}
+
+/* The same image, blurred and darkened, fills the space left around an image that is not 16:9 (clipped by the card). */
+.genresSectionPlugin .genresSection-cardLink > .genresSection-cardFill {
+    background-size: cover;
+    filter: blur(1.5em) brightness(0.55);
+    transform: scale(1.2);
+}
+
+/* Darkens the image a little so that the title stays readable on any image. */
+.genresSectionPlugin .genresSection-cardLink > .genresSection-cardShade {
+    background: rgba(0, 0, 0, 0.3);
 }
 
 /* Title written on the image: same style as the "cardDefaultText" of the web client (2em, bold, centered), with a
