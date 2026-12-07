@@ -7,6 +7,15 @@
     "owner": "0nano",
     "category": "General",
     "imageUrl": "",
-    "versions": []
+    "versions": [
+      {
+        "version": "1.0.0.0",
+        "changelog": "## What's Changed\n* first version by @0nano in https://github.com/0nano/jellyfin-genres-section/pull/1\n\n## New Contributors\n* @0nano made their first contribution in https://github.com/0nano/jellyfin-genres-section/pull/1\n\n**Full Changelog**: https://github.com/0nano/jellyfin-genres-section/commits/v1.0.0",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/0nano/jellyfin-genres-section/releases/download/v1.0.0/genres-section_1.0.0.0.zip",
+        "checksum": "bc51bd957557cdb521f2d754e078513f",
+        "timestamp": "2026-12-06T22:44:44Z"
+      }
+    ]
   }
 ]
