@@ -35,6 +35,10 @@ async function openHome(options) {
     const page = await browser.newPage({ viewport: (options && options.viewport) || { width: 1400, height: 900 }, locale: 'fr-FR' });
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
+    if (options && options.layout) {
+        // Display mode chosen in the settings of the web client.
+        await page.addInitScript((layout) => window.localStorage.setItem('layout', layout), options.layout);
+    }
     if (options && options.blockImages) {
         // Simulates images that fail to load.
         await page.route(/\/Items\/[^/]+\/Images\//, (route) => route.abort());
@@ -326,6 +330,15 @@ test('home page: with the ElegantFin theme, the cards show only their title (no 
             assert.ok(!card.generated.some((g) => g.includes('?')), JSON.stringify(card));
         }
         await page.locator('.genresSectionPlugin').screenshot({ path: path.join(OUTPUT, 'cards-elegantfin.png') });
+
+        // The genre page takes the theme too: it is made of the components of the web client.
+        await page.click('.genresSection-card[data-genre-id="science-fiction"]');
+        await page.waitForSelector(GENRE_CARDS, { timeout: 20000 });
+        await page.waitForTimeout(1000);
+        const genre = await readGenrePage(page);
+        assert.equal(genre.sections.length, 2);
+        assert.ok(genre.notFoundHidden);
+        await page.screenshot({ path: path.join(OUTPUT, 'genre-elegantfin.png') });
         assert.deepEqual(errors, []);
     } finally {
         await page.close();
@@ -416,29 +429,176 @@ test('home page: the section is not reloaded on its own', async () => {
     }
 });
 
-test('home page: a click on a card opens the genre page with movies and series separated', async () => {
-    const { page } = await openHome();
+/** Errors of the server (4xx/5xx answers) seen by the page. */
+function watchServerErrors(page) {
+    const failures = [];
+    page.on('response', (response) => {
+        if (response.status() >= 400 && response.url().startsWith(jf.BASE)) {
+            failures.push(response.status() + ' ' + response.url());
+        }
+    });
+    return failures;
+}
+
+const GENRE_CARDS = '#fallbackPage .genresSectionView .card';
+
+/** What the genre page shows, and whether the "page not found" content of the web client is hidden. */
+function readGenrePage(page) {
+    return page.evaluate(() => {
+        const view = document.querySelector('#fallbackPage .genresSectionView');
+        const visible = (el) => el && getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0;
+        const sections = Array.from(view.querySelectorAll('.verticalSection')).filter(visible).map((section) => ({
+            title: section.querySelector('.sectionTitle').textContent,
+            items: Array.from(section.querySelectorAll('.card .cardText-first')).map((e) => e.textContent)
+        }));
+        const others = Array.from(document.querySelectorAll('#fallbackPage > :not(.genresSectionView)'));
+        const header = document.querySelector('.skinHeader .pageTitle');
+        return {
+            sections,
+            title: visible(view.querySelector('.genresSectionView-title')) ? view.querySelector('.genresSectionView-title').textContent : null,
+            headerTitle: visible(header) ? header.innerText : null,
+            documentTitle: document.title,
+            pageText: document.querySelector('#fallbackPage').innerText,
+            notFoundHidden: others.length > 0 && others.every((el) => !visible(el)),
+            appBar: Array.from(document.querySelectorAll('.MuiAppBar-root, .skinHeader')).some(visible)
+        };
+    });
+}
+
+test('genre page: a click on a card opens it in the web client, movies and series separated', async () => {
+    const { page, errors } = await openHome();
+    const failures = watchServerErrors(page);
     try {
         await page.click('.genresSection-card[data-genre-id="science-fiction"]');
-        await page.waitForURL(/\/GenresSection\/Genre\?id=science-fiction/);
-        await page.waitForSelector('#gp-movies .gp-card');
-        assert.equal(await page.textContent('#gp-title'), 'Science-Fiction');
-        const movies = await page.$$eval('#gp-movies .gp-card-title', (els) => els.map((e) => e.textContent));
-        const series = await page.$$eval('#gp-series .gp-card-title', (els) => els.map((e) => e.textContent));
-        assert.deepEqual(movies, ['Alien', 'The Thing']);
-        assert.deepEqual(series, ['Stranger Things', 'The Expanse']);
-        assert.equal(await page.textContent('#gp-movies .gp-section-name'), 'Films');
-        assert.equal(await page.textContent('#gp-series .gp-section-name'), 'Séries');
+        await page.waitForURL(/\/web\/#\/genressection\?genre=science-fiction$/);
+        await page.waitForSelector(GENRE_CARDS, { timeout: 20000 });
+        await page.waitForTimeout(500);
+        const content = await readGenrePage(page);
+        assert.deepEqual(content.sections, [
+            { title: 'Films', items: ['Alien', 'The Thing'] },
+            { title: 'Séries', items: ['Stranger Things', 'The Expanse'] }
+        ]);
+        // A page of the web client: its header, the title of the genre, not its "page not found" text.
+        assert.ok(content.appBar);
+        assert.equal(content.title, 'Science-Fiction');
+        assert.equal(content.documentTitle, 'Science-Fiction');
+        assert.ok(content.notFoundHidden);
+        assert.doesNotMatch(content.pageText, /introuvable/i);
+
+        // Components of the web client, upgraded by it.
+        const components = await page.evaluate(() => ({
+            select: document.querySelector('.genresSectionView-sortSelect').classList.contains('emby-select'),
+            label: document.querySelector('.genresSectionView .selectContainer .selectLabel').textContent,
+            arrow: !!document.querySelector('.genresSectionView .selectContainer .selectArrow')
+        }));
+        assert.ok(components.select);
+        assert.equal(components.label, 'Trier par');
+        assert.ok(components.arrow);
         await page.screenshot({ path: path.join(OUTPUT, 'genre.png') });
 
-        // A card opens the item in the web client.
-        await page.click('#gp-movies .gp-card[title="Alien"]');
+        // Sort: by year.
+        await page.selectOption('.genresSectionView-sortSelect', 'year');
+        assert.deepEqual((await readGenrePage(page)).sections[0].items, ['The Thing', 'Alien']);
+        await page.selectOption('.genresSectionView-sortSelect', 'name');
+
+        // A card opens the item, and the back button of the browser comes back to the genre.
+        await page.click(GENRE_CARDS + '[data-id] a.cardImageContainer >> nth=0');
         await page.waitForURL(/\/web\/#\/details\?id=/);
         await page.waitForSelector('.itemName, .detailPagePrimaryContainer', { timeout: 20000 });
+        await page.goBack();
+        await page.waitForURL(/#\/genressection\?genre=science-fiction$/);
+        await page.waitForSelector(GENRE_CARDS, { timeout: 20000 });
+        assert.equal((await readGenrePage(page)).sections.length, 2);
 
-        // Back to the home page: the section is still there.
+        // Another genre, then the home page: the section is still there.
+        await page.goto(jf.BASE + '/web/#/genressection?genre=horreur');
+        await page.waitForFunction(() => document.querySelector('#fallbackPage .genresSectionView[data-genre-id="horreur"] .card'), null, { timeout: 20000 });
+        assert.deepEqual((await readGenrePage(page)).sections.map((s) => s.title), ['Films', 'Séries']);
         await page.goto(jf.BASE + '/web/#/home');
         await page.waitForSelector('#indexPage:not(.hide) .genresSectionPlugin .genresSection-card', { timeout: 20000 });
+        assert.deepEqual(errors, []);
+        assert.deepEqual(failures, []);
+    } finally {
+        await page.close();
+    }
+});
+
+test('genre page: the cards have the size of the cards of the Movies library', async () => {
+    const views = await jf.request('GET', '/UserViews?userId=' + session.userId, { token: session.token });
+    const movies = views.Items.find((view) => view.CollectionType === 'movies');
+    assert.ok(movies, JSON.stringify(names(views.Items)));
+    const measure = (page, selector) => page.$eval(selector, (card) => {
+        const image = card.querySelector('.cardImageContainer').getBoundingClientRect();
+        const container = card.closest('.itemsContainer');
+        return {
+            width: Math.round(card.getBoundingClientRect().width * 10) / 10,
+            imageWidth: Math.round(image.width * 10) / 10,
+            imageHeight: Math.round(image.height * 10) / 10,
+            left: Math.round(container.getBoundingClientRect().left + parseFloat(getComputedStyle(container).paddingLeft)),
+            titleFont: getComputedStyle(card.querySelector('.cardText-first')).fontSize
+        };
+    });
+    for (const viewport of [{ width: 1400, height: 900 }, { width: 390, height: 844 }]) {
+        const { page } = await openHome({ viewport });
+        try {
+            // The Movies library of the web client, "Movies" tab: a grid of its own cards.
+            await page.goto(jf.BASE + '/web/#/movies?topParentId=' + movies.Id);
+            await page.waitForSelector('.page:not(.hide) .itemsContainer.vertical-wrap .card.portraitCard', { timeout: 20000 });
+            await page.waitForTimeout(500);
+            const native = await measure(page, '.page:not(.hide) .itemsContainer.vertical-wrap .card.portraitCard');
+
+            await page.goto(jf.BASE + '/web/#/genressection?genre=horreur');
+            await page.waitForSelector(GENRE_CARDS, { timeout: 20000 });
+            const ours = await measure(page, GENRE_CARDS);
+            assert.deepEqual(ours, native, JSON.stringify(viewport));
+            assert.ok(ours.imageHeight > ours.imageWidth);
+            if (viewport.width < 500) {
+                await page.screenshot({ path: path.join(OUTPUT, 'genre-phone.png') });
+            }
+        } finally {
+            await page.close();
+        }
+    }
+});
+
+test('genre page: in the legacy layout, the genre is the title of the header', async () => {
+    const { page, errors } = await openHome({ layout: 'desktop-legacy' });
+    const failures = watchServerErrors(page);
+    try {
+        await page.click('.genresSection-card[data-genre-id="science-fiction"]');
+        await page.waitForSelector(GENRE_CARDS, { timeout: 20000 });
+        await page.waitForTimeout(500);
+        const content = await readGenrePage(page);
+        assert.equal(content.headerTitle, 'Science-Fiction');
+        assert.equal(content.title, null);
+        assert.ok(content.notFoundHidden);
+        assert.equal(content.sections.length, 2);
+        await page.screenshot({ path: path.join(OUTPUT, 'genre-legacy.png') });
+
+        // Back button of the header.
+        await page.click('.skinHeader .headerBackButton');
+        await page.waitForSelector('#indexPage:not(.hide) .genresSectionPlugin .genresSection-card', { timeout: 20000 });
+        assert.deepEqual(errors, []);
+        assert.deepEqual(failures, []);
+    } finally {
+        await page.close();
+    }
+});
+
+test('genre page: opened directly, and from the address of the previous versions', async () => {
+    const { page, errors } = await openHome();
+    try {
+        await page.goto(jf.BASE + '/GenresSection/Genre?id=science-fiction');
+        await page.waitForURL(/\/web\/#\/genressection\?genre=science-fiction$/);
+        await page.waitForSelector(GENRE_CARDS, { timeout: 30000 });
+        await page.reload();
+        await page.waitForSelector(GENRE_CARDS, { timeout: 30000 });
+        assert.equal((await readGenrePage(page)).sections.length, 2);
+
+        await page.goto(jf.BASE + '/web/#/genressection?genre=unknown');
+        await page.waitForSelector('#fallbackPage .genresSectionView-message:not(.hide)', { timeout: 20000 });
+        assert.match(await page.textContent('.genresSectionView-message'), /n'existe pas/);
+        assert.deepEqual(errors, []);
     } finally {
         await page.close();
     }

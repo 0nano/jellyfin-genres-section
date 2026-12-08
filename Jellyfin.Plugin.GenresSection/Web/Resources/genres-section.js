@@ -16,7 +16,6 @@
 
     var SECTION_CLASS = 'genresSectionPlugin';
     var CACHE_DURATION = 60 * 1000;
-    var AUTH_STORAGE_KEY = 'genresSection.auth';
 
     var state = {
         cache: null,
@@ -56,20 +55,6 @@
             return null;
         }
         return api;
-    }
-
-    function getAccessToken(api) {
-        if (typeof api.accessToken === 'function') {
-            return api.accessToken();
-        }
-        return api._serverInfo && api._serverInfo.AccessToken;
-    }
-
-    function getServerId(api) {
-        if (typeof api.serverId === 'function') {
-            return api.serverId();
-        }
-        return api._serverInfo && api._serverInfo.Id;
     }
 
     /**
@@ -221,21 +206,12 @@
         return api.getUrl('Items/' + image.ItemId + '/Images/' + image.ImageType, options);
     }
 
-    function getGenrePageUrl(api, card) {
-        return api.getUrl('GenresSection/Genre', { id: card.Id });
-    }
-
-    function rememberAuth(api) {
-        try {
-            window.sessionStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({
-                token: getAccessToken(api),
-                userId: api.getCurrentUserId(),
-                serverId: getServerId(api),
-                returnUrl: window.location.href
-            }));
-        } catch (e) {
-            // Storage unavailable: the genre page falls back on the credentials of the web client.
-        }
+    /**
+     * The genre page is a page of the web client (genre-view.js): a route of its hash router, like the links of the
+     * other cards.
+     */
+    function getGenrePageUrl(card) {
+        return '#/genressection?genre=' + encodeURIComponent(card.Id);
     }
 
     /**
@@ -271,7 +247,7 @@
         // Not "coveredImage": the image is shown whole (see below), not cropped to the card.
         link.className = 'cardImageContainer cardContent genresSection-cardLink defaultCardBackground defaultCardBackground'
             + ((hashCode(card.Id) % 5) + 1);
-        link.href = getGenrePageUrl(api, card);
+        link.href = getGenrePageUrl(card);
         link.title = counts ? card.Name + ' (' + counts + ')' : card.Name;
         link.setAttribute('aria-label', link.title);
         if (url) {
@@ -300,16 +276,6 @@
         title.appendChild(titleBdi);
         link.appendChild(title);
         scalable.appendChild(link);
-
-        element.addEventListener('click', function (event) {
-            if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) {
-                return;
-            }
-            event.preventDefault();
-            rememberAuth(api);
-            window.GenresSectionPlugin.navigate(link.href);
-        });
-
         return element;
     }
 
@@ -495,7 +461,8 @@
 
     function isOwnMutation(mutation) {
         var target = mutation.target;
-        return target && target.closest && target.closest('.' + SECTION_CLASS) !== null;
+        // The genre page (genre-view.js) is not a home page either.
+        return target && target.closest && target.closest('.' + SECTION_CLASS + ', .genresSectionView') !== null;
     }
 
     function start() {
@@ -530,9 +497,7 @@
         renderSection: renderSection,
         ensureSection: ensureSection,
         formatCounts: formatCounts,
-        navigate: function (url) {
-            window.location.href = url;
-        },
+        getGenrePageUrl: getGenrePageUrl,
         clearCache: function () {
             state.cache = null;
             state.loading = null;

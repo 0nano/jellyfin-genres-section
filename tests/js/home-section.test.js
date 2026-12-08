@@ -68,7 +68,8 @@ test('renders one card per genre with the card markup of the web client', async 
         ['genresSection-cardFill', 'genresSection-cardImage', 'genresSection-cardShade', 'genresSection-cardTitle']);
     assert.equal(cards[0].querySelector('.genresSection-cardFill').style.backgroundImage, image(cards[0]).style.backgroundImage);
     assert.deepEqual(Array.from(link(cards[1]).children).map((e) => e.className), ['genresSection-cardTitle']);
-    assert.equal(link(cards[0]).getAttribute('href'), 'http://jellyfin.local:8096/GenresSection/Genre?id=action');
+    // The genre page is a route of the web client, like the links of its own cards.
+    assert.equal(link(cards[0]).getAttribute('href'), '#/genressection?genre=action');
     // The counts are only in the tooltip.
     assert.equal(link(cards[0]).title, 'Action (12 films · 1 série)');
     assert.equal(link(cards[0]).getAttribute('aria-label'), 'Action (12 films · 1 série)');
@@ -332,24 +333,18 @@ test('is rebuilt for another user', async () => {
     assert.equal(api.calls.length, 2);
 });
 
-test('clicking a card opens the genre page and hands over the credentials', async () => {
-    const { document, window, navigations } = createHome();
+test('a card is a plain link to the genre page of the web client', async () => {
+    const { document, window } = createHome();
     await settle();
 
     const card = document.querySelector('.genresSection-card[data-genre-id="horreur"]');
-    card.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
-
-    assert.deepEqual(navigations, ['http://jellyfin.local:8096/GenresSection/Genre?id=horreur']);
-    const auth = JSON.parse(window.sessionStorage.getItem('genresSection.auth'));
-    assert.equal(auth.token, 'token-123');
-    assert.equal(auth.userId, 'user-1');
-    assert.equal(auth.serverId, 'server-1');
-    assert.equal(auth.returnUrl, 'http://jellyfin.local:8096/web/#/home');
-
-    // Ctrl+click is left to the browser (new tab).
-    const event = new window.MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ctrlKey: true });
-    card.dispatchEvent(event);
-    assert.equal(navigations.length, 1);
+    const event = new window.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    card.querySelector('a').dispatchEvent(event);
+    // Nothing intercepts the click: the browser follows the link and the router of the web client opens the page.
+    assert.equal(event.defaultPrevented, false);
+    assert.equal(card.querySelector('a').href, 'http://jellyfin.local:8096/web/#/genressection?genre=horreur');
+    assert.equal(window.GenresSectionPlugin.getGenrePageUrl({ Id: 'a b&c' }), '#/genressection?genre=a%20b%26c');
+    assert.equal(window.sessionStorage.getItem('genresSection.auth'), null);
 });
 
 test('genre names are rendered as text (no HTML injection)', async () => {

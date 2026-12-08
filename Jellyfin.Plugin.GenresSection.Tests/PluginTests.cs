@@ -81,9 +81,8 @@ public class PluginTests
     [Theory]
     [InlineData("genres-section.js")]
     [InlineData("genres-section.css")]
-    [InlineData("genre-page.html")]
-    [InlineData("genre-page.js")]
-    [InlineData("genre-page.css")]
+    [InlineData("genre-view.js")]
+    [InlineData("genre-view.css")]
     public void WebResources_AreEmbedded(string name)
     {
         Assert.False(string.IsNullOrWhiteSpace(GenresSectionController.ReadResource(name)));
@@ -100,14 +99,37 @@ public class PluginTests
         var script = Assert.IsType<ContentResult>(controller.GetClientScript());
         Assert.StartsWith("application/javascript", script.ContentType, StringComparison.Ordinal);
         Assert.Contains("GenresSectionPlugin", script.Content, StringComparison.Ordinal);
+        Assert.Contains("GenresSectionGenreView", script.Content, StringComparison.Ordinal);
+        Assert.True(
+            script.Content!.IndexOf("GenresSectionPlugin", StringComparison.Ordinal) < script.Content.IndexOf("GenresSectionGenreView", StringComparison.Ordinal),
+            "The home section script comes first.");
 
-        var page = Assert.IsType<ContentResult>(controller.GetGenrePage());
-        Assert.StartsWith("text/html", page.ContentType, StringComparison.Ordinal);
-        Assert.Contains("genre-page.js", page.Content, StringComparison.Ordinal);
+        var style = Assert.IsType<ContentResult>(controller.GetClientStyle());
+        Assert.StartsWith("text/css", style.ContentType, StringComparison.Ordinal);
+        Assert.Contains(".genresSectionPlugin", style.Content, StringComparison.Ordinal);
+        Assert.Contains(".genresSectionView", style.Content, StringComparison.Ordinal);
+    }
 
-        Assert.IsType<ContentResult>(controller.GetClientStyle());
-        Assert.IsType<ContentResult>(controller.GetGenrePageScript());
-        Assert.IsType<ContentResult>(controller.GetGenrePageStyle());
+    [Theory]
+    [InlineData("horreur", "../web/#/genressection?genre=horreur")]
+    [InlineData("science fiction&x", "../web/#/genressection?genre=science%20fiction%26x")]
+    [InlineData(null, "../web/#/genressection?genre=")]
+    public void Controller_RedirectsTheGenrePageOfPreviousVersionsToTheWebClient(string? id, string expected)
+    {
+        var controller = new GenresSectionController(new GenreSectionService(new FakeGenreLibrary()))
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+        };
+
+        var redirect = Assert.IsType<RedirectResult>(controller.GetGenrePage(id));
+        Assert.Equal(expected, redirect.Url);
+        Assert.False(redirect.Permanent);
+    }
+
+    [Fact]
+    public void ReadResources_IsNullWhenAResourceIsMissing()
+    {
+        Assert.Null(GenresSectionController.ReadResources(["genres-section.js", "missing.js"]));
     }
 
     [Fact]

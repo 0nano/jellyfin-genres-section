@@ -24,8 +24,15 @@ L'extension est construite sur le [modèle officiel d'extension Jellyfin](https:
   Jellyfin). Le nombre de films et de séries apparaît dans l'infobulle de la carte.
 - La section ne se recharge pas d'elle-même : ses données sont relues seulement en revenant sur l'accueil, et elle n'est
   reconstruite que si son contenu change (titre, genres, position), pas pour un simple changement d'image aléatoire.
-- Page de genre : sections « Films » et « Séries » distinctes avec compteurs, liens d'accès rapide et tri (nom, année,
-  note, date d'ajout). Un clic sur une affiche ouvre la fiche Jellyfin de l'élément.
+- Page de genre intégrée au client web (`#/genressection?genre=<id>`), sur le modèle des pages de Jellyfin : en-tête,
+  menu, bouton retour, thème et transitions du client web. Elle est construite avec les composants de jellyfin-web :
+  - sections « Films » et « Séries » séparées, avec les titres de section de l'accueil (`verticalSection`, `sectionTitle`) ;
+  - grilles d'affiches identiques à celles des bibliothèques Films et Séries (`itemsContainer vertical-wrap`, cartes
+    `portraitCard` de même taille), avec titre, année et indicateurs « vu » / épisodes restants ;
+  - tri par nom, année, note ou date d'ajout, dans une liste déroulante `emby-select` (le choix est mémorisé).
+
+  Dans la mise en page « legacy » (ancienne interface), le nom du genre s'affiche dans l'en-tête.
+  Un clic sur une affiche ouvre la fiche Jellyfin de l'élément.
 - 16 genres proposés par défaut et pré-remplis : Action, Aventure, Animation, Comédie, Policier, Documentaire, Drame,
   Famille, Fantastique, Horreur, Mystère, Romance, Science-Fiction, Thriller, Guerre, Western.
 - Les genres s'ajoutent, se retirent, se renomment, se désactivent et se réordonnent depuis les paramètres.
@@ -124,8 +131,13 @@ Le client web de Jellyfin n'offre pas d'API pour ajouter une section à l'accuei
 | `GET /GenresSection/Genres/{id}/Items` | utilisateur | Films et séries d'un genre, séparés. |
 | `POST /GenresSection/Analyze` | administrateur | Analyse des médiathèques pour une liste de genres. |
 | `GET /GenresSection/DefaultGenres` | administrateur | Genres par défaut. |
-| `GET /GenresSection/Genre?id=…` | public (données chargées avec le jeton de l'utilisateur) | Page d'un genre. |
-| `GET /GenresSection/client.js`, `client.css` | public | Script et style de la section. |
+| `GET /GenresSection/client.js`, `client.css` | public | Script et style ajoutés au client web (section d'accueil et page de genre). |
+| `GET /GenresSection/Genre?id=…` | public | Ancienne adresse de la page de genre : redirige vers `web/#/genressection?genre=…`. |
+
+La page de genre n'a pas de route dans jellyfin-web. Pour une adresse inconnue, jellyfin-web affiche sa page
+« page introuvable » (`#fallbackPage`), dans sa mise en page avec l'en-tête. Le script de l'extension remplace le
+contenu de cette page par celui du genre, avant le premier affichage. Le paramètre s'appelle `genre` et non `id`, car
+le client web lit le paramètre `id` de toute page comme l'identifiant d'un élément.
 
 ## Intégration continue et publication
 
@@ -164,12 +176,14 @@ node scripts/manifest.js update --manifest manifest.json --version v1.1.0 \
 | Suite | Commande | Contenu |
 | --- | --- | --- |
 | .NET (xUnit) | `dotnet test Jellyfin.Plugin.GenresSection.slnx` | Motifs, configuration (XML/JSON), service, contrôleur, injection (middleware via TestHost), intégration File Transformation (avec une fausse extension chargée dans son propre contexte de chargement). |
-| JavaScript (Node) | `cd tests/js && npm ci && npm test` | Script de l'accueil (accueil standard et Home Screen Sections, position, changement d'utilisateur…), page de genre (jsdom) et scripts de publication (lecture de `build.yaml`, `meta.json`, tri et remplacement des versions du manifeste). |
+| JavaScript (Node) | `cd tests/js && npm ci && npm test` | Script de l'accueil (accueil standard et Home Screen Sections, position, changement d'utilisateur…), page de genre dans la page du client web (balisage natif, tri, navigation entre genres, erreurs) (jsdom) et scripts de publication (lecture de `build.yaml`, `meta.json`, tri et remplacement des versions du manifeste). |
 | Bout en bout (Docker + Playwright) | `cd e2e && npm install && ./run.sh all` | Vrai serveur Jellyfin 12.4 avec médiathèques générées, dans quatre scénarios : `vanilla` (extension seule), `ft` (+ File Transformation), `hss` (+ File Transformation + Home Screen Sections) et `repository` (installation puis mise à jour depuis un dépôt : deux versions packagées comme une release, servies avec leur manifeste par un serveur web local). |
 
 Les tests de bout en bout compilent File Transformation et Home Screen Sections depuis leurs dépôts GitHub
 (ou depuis `FT_SOURCE` / `HSS_SOURCE`). Ils vérifient l'injection unique du script, l'analyse des genres, la séparation
-films/séries, l'affichage et la position de la section, la navigation vers la page de genre, l'édition et la sauvegarde
+films/séries, l'affichage et la position de la section, la page de genre (dans le client web, mises en page moderne et
+legacy, cartes de la taille de celles de la bibliothèque Films sur ordinateur et téléphone, tri, retour, ancienne
+adresse, thème ElegantFin), l'édition et la sauvegarde
 des paramètres depuis la page de configuration, et la persistance après redémarrage. Variables utiles :
 `JELLYFIN_IMAGE` (défaut `jellyfin/jellyfin:12.4`), `PORT` (défaut `8096`), `KEEP=1` pour garder le serveur démarré.
 Les captures d'écran et les journaux du serveur sont écrits dans `e2e/.work/<scénario>/`.

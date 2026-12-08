@@ -143,9 +143,7 @@ function createHome(options) {
         window.ApiClient = createApiClient(Object.assign({ data: SECTION_DATA }, options.api || {}));
     }
     window.eval(readResource('genres-section.js'));
-    const navigations = [];
-    window.GenresSectionPlugin.navigate = (url) => navigations.push(url);
-    return { dom, window, document: window.document, api: window.ApiClient, navigations };
+    return { dom, window, document: window.document, api: window.ApiClient };
 }
 
 function sectionTitles(container) {
