@@ -1,0 +1,44 @@
+/*
+ * Genres Section - genre page (#/genressection?genre=...).
+ *
+ * The page is made of the components of the web client ("verticalSection", "sectionTitle", "itemsContainer
+ * vertical-wrap", "card portraitCard", "emby-select", "noItemsMessage"...), styled by the web client and its theme.
+ * This file only hides the "page not found" content the page replaces and lays out the title and the sort.
+ */
+
+/* The web client renders its "page not found" page for this route: only the genre is shown in it. */
+.genresSectionRoute #fallbackPage > :not(.genresSectionView),
+#fallbackPage.genresSectionPage > :not(.genresSectionView) {
+    display: none !important;
+}
+
+.genresSectionView-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 2em;
+    padding-top: 1em;
+}
+
+.genresSectionView-title {
+    margin: 0.25em 0;
+}
+
+.genresSectionView-sort {
+    min-width: 12em;
+    margin: 0.5em 0;
+}
+
+.genresSectionView-sort .selectLabel {
+    margin-bottom: 0.25em;
+}
+
+.genresSectionView-section {
+    margin-top: 1em;
+}
+
+.genresSectionView-empty {
+    margin: 0 0 1em;
+    opacity: 0.7;
+}

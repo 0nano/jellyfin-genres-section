@@ -1,8 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Net.Mime;
-using System.Reflection;
 using System.Security.Claims;
+using System.Text;
 using Jellyfin.Plugin.GenresSection.Configuration;
 using Jellyfin.Plugin.GenresSection.Services;
 using MediaBrowser.Common.Api;
@@ -23,6 +24,16 @@ public class GenresSectionController : ControllerBase
     /// The claim holding the id of the authenticated user (Jellyfin.Api InternalClaimTypes.UserId).
     /// </summary>
     internal const string UserIdClaim = "Jellyfin-UserId";
+
+    /// <summary>
+    /// The scripts served as client.js, in order.
+    /// </summary>
+    internal static readonly string[] ClientScripts = ["genres-section.js", "genre-view.js"];
+
+    /// <summary>
+    /// The style sheets served as client.css, in order.
+    /// </summary>
+    internal static readonly string[] ClientStyles = ["genres-section.css", "genre-view.css"];
 
     private readonly GenreSectionService _service;
 
@@ -112,49 +123,43 @@ public class GenresSectionController : ControllerBase
     }
 
     /// <summary>
-    /// Gets the script added to the web client.
+    /// Gets the script added to the web client: the home section and the genre page.
     /// </summary>
     /// <returns>The script.</returns>
     [HttpGet("client.js")]
     [AllowAnonymous]
     [Produces("application/javascript")]
-    public ActionResult GetClientScript() => GetResource("genres-section.js", "application/javascript; charset=utf-8");
+    public ActionResult GetClientScript() => GetResources(ClientScripts, "application/javascript; charset=utf-8");
 
     /// <summary>
-    /// Gets the style sheet added to the web client.
+    /// Gets the style sheet added to the web client: the home section and the genre page.
     /// </summary>
     /// <returns>The style sheet.</returns>
     [HttpGet("client.css")]
     [AllowAnonymous]
     [Produces("text/css")]
-    public ActionResult GetClientStyle() => GetResource("genres-section.css", "text/css; charset=utf-8");
+    public ActionResult GetClientStyle() => GetResources(ClientStyles, "text/css; charset=utf-8");
 
     /// <summary>
-    /// Gets the page listing the movies and series of a genre. The data is loaded by the page with the credentials of the user.
+    /// Address of the genre page of the previous versions: redirects to the genre page of the web client.
     /// </summary>
-    /// <returns>The page.</returns>
+    /// <param name="id">The genre id.</param>
+    /// <returns>A redirection.</returns>
     [HttpGet("Genre")]
     [AllowAnonymous]
-    [Produces(MediaTypeNames.Text.Html)]
-    public ActionResult GetGenrePage() => GetResource("genre-page.html", "text/html; charset=utf-8");
+    [ProducesResponseType(StatusCodes.Status302Found)]
+    public ActionResult GetGenrePage([FromQuery] string? id)
+    {
+        return Redirect(GetGenrePageUrl(id));
+    }
 
     /// <summary>
-    /// Gets the script of the genre page.
+    /// Gets the address of the genre page of the web client, relative to /GenresSection/Genre.
     /// </summary>
-    /// <returns>The script.</returns>
-    [HttpGet("genre-page.js")]
-    [AllowAnonymous]
-    [Produces("application/javascript")]
-    public ActionResult GetGenrePageScript() => GetResource("genre-page.js", "application/javascript; charset=utf-8");
-
-    /// <summary>
-    /// Gets the style sheet of the genre page.
-    /// </summary>
-    /// <returns>The style sheet.</returns>
-    [HttpGet("genre-page.css")]
-    [AllowAnonymous]
-    [Produces("text/css")]
-    public ActionResult GetGenrePageStyle() => GetResource("genre-page.css", "text/css; charset=utf-8");
+    /// <param name="id">The genre id.</param>
+    /// <returns>The relative address.</returns>
+    internal static string GetGenrePageUrl(string? id)
+        => "../web/#/genressection?genre=" + Uri.EscapeDataString(id ?? string.Empty);
 
     /// <summary>
     /// Reads the user id from the claims.
@@ -185,9 +190,31 @@ public class GenresSectionController : ControllerBase
         return reader.ReadToEnd();
     }
 
-    private ActionResult GetResource(string name, string contentType)
+    /// <summary>
+    /// Reads and joins embedded web resources.
+    /// </summary>
+    /// <param name="names">The file names.</param>
+    /// <returns>The joined content or null when a resource is missing.</returns>
+    internal static string? ReadResources(IEnumerable<string> names)
     {
-        var content = ReadResource(name);
+        var builder = new StringBuilder();
+        foreach (var name in names)
+        {
+            var content = ReadResource(name);
+            if (content is null)
+            {
+                return null;
+            }
+
+            builder.Append(content).Append('\n');
+        }
+
+        return builder.ToString();
+    }
+
+    private ActionResult GetResources(IEnumerable<string> names, string contentType)
+    {
+        var content = ReadResources(names);
         if (content is null)
         {
             return NotFound();
