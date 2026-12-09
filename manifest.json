@@ -9,6 +9,14 @@
     "imageUrl": "",
     "versions": [
       {
+        "version": "1.4.1.0",
+        "changelog": "## What's Changed\n* Fix the back button of the apps and the top space of the genre page by @0nano in https://github.com/0nano/jellyfin-genres-section/pull/7\n\n\n**Full Changelog**: https://github.com/0nano/jellyfin-genres-section/compare/v1.4.0...v1.4.1",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/0nano/jellyfin-genres-section/releases/download/v1.4.1/genres-section_1.4.1.0.zip",
+        "checksum": "77fbbc16332421a915cf7e801f9b89c2",
+        "timestamp": "2026-12-09T11:02:25Z"
+      },
+      {
         "version": "1.4.0.0",
         "changelog": "## What's Changed\n* Claude/happy gauss vhff64 by @0nano in https://github.com/0nano/jellyfin-genres-section/pull/6\n\n\n**Full Changelog**: https://github.com/0nano/jellyfin-genres-section/compare/v1.3.1...v1.4.0",
         "targetAbi": "12.0.0.0",
