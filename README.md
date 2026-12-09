@@ -33,6 +33,10 @@ L'extension est construite sur le [modèle officiel d'extension Jellyfin](https:
 
   Dans la mise en page « legacy » (ancienne interface), le nom du genre s'affiche dans l'en-tête.
   Un clic sur une affiche ouvre la fiche Jellyfin de l'élément.
+  Comme les cartes de Jellyfin, les cartes de l'accueil et les affiches passent par le routeur du client web
+  (`appRouter`) : l'historique et le bouton retour de l'en-tête des applications (iOS, iPadOS, Android) fonctionnent
+  comme sur les autres pages. La page n'a pas d'onglets (`noSecondaryNavPage`) : ni le client web ni les thèmes
+  (ElegantFin) ne laissent d'espace vide en haut pour une rangée d'onglets.
 - 16 genres proposés par défaut et pré-remplis : Action, Aventure, Animation, Comédie, Policier, Documentaire, Drame,
   Famille, Fantastique, Horreur, Mystère, Romance, Science-Fiction, Thriller, Guerre, Western.
 - Les genres s'ajoutent, se retirent, se renomment, se désactivent et se réordonnent depuis les paramètres.

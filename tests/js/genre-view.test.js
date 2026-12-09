@@ -80,6 +80,8 @@ test('the genre is shown in the page of the web client, in place of its "page no
 
     const page = document.getElementById('fallbackPage');
     assert.ok(page.classList.contains('genresSectionPage'));
+    // A page without tabs: no room left at the top for a row of tabs (web client, ElegantFin...).
+    assert.ok(page.classList.contains('noSecondaryNavPage'));
     assert.ok(document.documentElement.classList.contains('genresSectionRoute'));
     // The page of the web client is kept (header, back button, transitions): only its content is replaced.
     assert.equal(page.getAttribute('data-role'), 'page');
@@ -292,6 +294,41 @@ test('the title goes in the header of the web client when it shows one', async (
 
     assert.equal(header.textContent, 'Western');
     assert.ok(document.querySelector('.genresSectionView-title').classList.contains('hide'));
+});
+
+test('the posters open the items through the router of the web client', async () => {
+    const { document, window } = createPage();
+    const shown = [];
+    window.Emby = { Page: { show: (path) => { shown.push(path); return Promise.resolve(); } } };
+    await wait(20);
+
+    for (const selector of ['.card[data-id="m1"] a.cardImageContainer', '.card[data-id="s1"] .cardText-first a']) {
+        const event = new window.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+        document.querySelector(selector).dispatchEvent(event);
+        assert.equal(event.defaultPrevented, true);
+    }
+    assert.deepEqual(shown, ['#/details?id=m1&serverId=srv', '#/details?id=s1&serverId=srv']);
+
+    const middle = new window.MouseEvent('click', { bubbles: true, cancelable: true, button: 1 });
+    document.querySelector('.card[data-id="m2"] a.cardImageContainer').dispatchEvent(middle);
+    assert.equal(middle.defaultPrevented, false);
+    assert.equal(shown.length, 2);
+});
+
+test('the genre is removed from the page when the web client shows another unknown route in it', async () => {
+    const { document, window } = createPage();
+    await wait(20);
+    const page = document.getElementById('fallbackPage');
+    assert.ok(page.querySelector('.genresSectionView'));
+
+    window.location.hash = '#/unknown';
+    await wait(5);
+    // Until the router has rendered the new route, the page keeps the genre (no "page not found" flash).
+    assert.ok(page.classList.contains('genresSectionPage'));
+    await wait(600);
+    assert.equal(page.querySelector('.genresSectionView'), null);
+    assert.ok(!page.classList.contains('genresSectionPage'));
+    assert.ok(!page.classList.contains('noSecondaryNavPage'));
 });
 
 test('route and helpers', () => {

@@ -339,6 +339,8 @@ test('home page: with the ElegantFin theme, the cards show only their title (no 
         assert.equal(genre.sections.length, 2);
         assert.ok(genre.notFoundHidden);
         await page.screenshot({ path: path.join(OUTPUT, 'genre-elegantfin.png') });
+        // ElegantFin leaves room for a row of tabs on the pages that have one: not on this one.
+        await assertTopLikeNativePages(page);
         assert.deepEqual(errors, []);
     } finally {
         await page.close();
@@ -580,6 +582,67 @@ test('genre page: in the legacy layout, the genre is the title of the header', a
         await page.waitForSelector('#indexPage:not(.hide) .genresSectionPlugin .genresSection-card', { timeout: 20000 });
         assert.deepEqual(errors, []);
         assert.deepEqual(failures, []);
+    } finally {
+        await page.close();
+    }
+});
+
+/** Space between the top of the window and the content of the page (title of the genre or of the search page). */
+async function pageTop(page, url, selector) {
+    await page.goto(jf.BASE + url);
+    await page.waitForSelector(selector, { timeout: 20000 });
+    await page.waitForTimeout(500);
+    return page.$eval(selector, (el) => {
+        const p = el.closest('.page');
+        return { paddingTop: getComputedStyle(p).paddingTop, className: p.className };
+    });
+}
+
+/** The genre page has the top space of the native pages without tabs (search page), with or without theme. */
+async function assertTopLikeNativePages(page) {
+    const native = await pageTop(page, '/web/#/search', '.page:not(.hide) .searchFields, .page:not(.hide) input[type=search]');
+    const ours = await pageTop(page, '/web/#/genressection?genre=horreur', GENRE_CARDS);
+    assert.ok(/noSecondaryNavPage/.test(native.className), native.className);
+    assert.equal(ours.paddingTop, native.paddingTop, JSON.stringify({ native, ours }));
+}
+
+test('genre page: no empty space at the top, like the native pages without tabs', async () => {
+    for (const layout of [undefined, 'desktop-legacy']) {
+        const { page } = await openHome({ layout });
+        try {
+            await assertTopLikeNativePages(page);
+        } finally {
+            await page.close();
+        }
+    }
+});
+
+test('genre page: in the apps, the back button of the header goes back (navigation through the router)', async () => {
+    const { page, errors } = await openHome({ viewport: { width: 1180, height: 820 } });
+    try {
+        // The apps (iOS, Android...) expose NativeShell: the web client then shows a back button in its header.
+        await page.evaluate(() => {
+            window.NativeShell = { AppHost: { supports: () => false } };
+        });
+        const back = page.locator('header button[aria-label="Retour"]');
+        await page.click('.genresSection-card[data-genre-id="science-fiction"]');
+        await page.waitForSelector(GENRE_CARDS, { timeout: 20000 });
+        // The page was opened by the router of the web client, like with its own cards.
+        assert.equal(typeof (await page.evaluate(() => window.history.state && window.history.state.idx)), 'number');
+
+        // Poster -> item -> back -> genre -> back -> home.
+        await page.click(GENRE_CARDS + ' a.cardImageContainer >> nth=0');
+        await page.waitForURL(/#\/details\?id=/);
+        await page.waitForSelector('.itemName, .detailPagePrimaryContainer', { timeout: 20000 });
+        assert.equal(typeof (await page.evaluate(() => window.history.state && window.history.state.idx)), 'number');
+        await back.first().click();
+        await page.waitForURL(/#\/genressection\?genre=science-fiction$/);
+        await page.waitForSelector(GENRE_CARDS, { timeout: 20000 });
+        await page.waitForTimeout(500);
+        await back.first().click();
+        await page.waitForURL(/#\/home$/);
+        await page.waitForSelector('#indexPage:not(.hide) .genresSectionPlugin .genresSection-card', { timeout: 20000 });
+        assert.deepEqual(errors, []);
     } finally {
         await page.close();
     }
