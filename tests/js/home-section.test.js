@@ -347,6 +347,25 @@ test('a card is a plain link to the genre page of the web client', async () => {
     assert.equal(window.sessionStorage.getItem('genresSection.auth'), null);
 });
 
+test('with the router of the web client, a card opens the genre page through it, like its own cards', async () => {
+    const { document, window } = createHome();
+    const shown = [];
+    window.Emby = { Page: { show: (path) => { shown.push(path); return Promise.resolve(); } } };
+    await settle();
+
+    const link = document.querySelector('.genresSection-card[data-genre-id="horreur"] a');
+    const event = new window.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    link.dispatchEvent(event);
+    assert.equal(event.defaultPrevented, true);
+    assert.deepEqual(shown, ['#/genressection?genre=horreur']);
+
+    // Ctrl+click is left to the browser (new tab).
+    const ctrl = new window.MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ctrlKey: true });
+    link.dispatchEvent(ctrl);
+    assert.equal(ctrl.defaultPrevented, false);
+    assert.equal(shown.length, 1);
+});
+
 test('genre names are rendered as text (no HTML injection)', async () => {
     const data = Object.assign({}, SECTION_DATA, {
         Title: '<b>Genres</b>',

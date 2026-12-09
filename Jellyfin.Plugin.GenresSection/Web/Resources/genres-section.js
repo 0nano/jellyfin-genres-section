@@ -276,6 +276,22 @@
         title.appendChild(titleBdi);
         link.appendChild(title);
         scalable.appendChild(link);
+
+        // Like the cards of the web client: opened through its router (appRouter), so that the history and the back
+        // button of the apps (iOS, Android...) work as on the other pages. Without the router, the link is followed.
+        link.addEventListener('click', function (event) {
+            if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+                return;
+            }
+            var router = window.Emby && window.Emby.Page;
+            if (!router || typeof router.show !== 'function') {
+                return;
+            }
+            event.preventDefault();
+            Promise.resolve(router.show(link.getAttribute('href'))).catch(function (error) {
+                console.error('[GenresSection]', error);
+            });
+        });
         return element;
     }
 

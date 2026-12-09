@@ -403,11 +403,62 @@
      * Shows the genre of the current route in the page of the web client. Synchronous, so that the "page not found"
      * text is never painted; does nothing when the page already shows that genre.
      */
+    /**
+     * Opens a route of the web client like its own cards do: through its router (appRouter, window.Emby.Page) rather
+     * than by following the link, so that the history and the back button of the apps (iOS, Android...) work as on
+     * the other pages. Without the router, the link is followed.
+     */
+    function openRoute(event, href) {
+        if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+            return;
+        }
+        var router = window.Emby && window.Emby.Page;
+        if (!router || typeof router.show !== 'function') {
+            return;
+        }
+        event.preventDefault();
+        Promise.resolve(router.show(href)).catch(function (error) {
+            console.error('[GenresSection]', error);
+        });
+    }
+
+    /**
+     * The page of the web client is kept when it shows another unknown route: removes the genre from it.
+     */
+    function clean(page) {
+        page.classList.remove(PAGE_CLASS, 'noSecondaryNavPage');
+        var view = page.querySelector('.' + VIEW_CLASS);
+        if (view) {
+            view.parentNode.removeChild(view);
+        }
+    }
+
+    function scheduleClean() {
+        // Later than the router, which removes the page itself when it shows a known route: until then, the page
+        // keeps the genre rather than showing its "page not found" text.
+        window.setTimeout(function () {
+            if (getGenreId(window.location.hash) !== null) {
+                return;
+            }
+            var pages = document.querySelectorAll('#fallbackPage.' + PAGE_CLASS);
+            for (var i = 0; i < pages.length; i++) {
+                clean(pages[i]);
+            }
+        }, 500);
+    }
+
+    /**
+     * Shows the genre of the current route in the page of the web client. Synchronous, so that the "page not found"
+     * text is never painted; does nothing when the page already shows that genre.
+     */
     function ensure() {
         var genreId = getGenreId(window.location.hash);
         // Hides the content of the "page not found" page from the start of the navigation (genres-section.css).
         document.documentElement.classList.toggle(ROUTE_CLASS, genreId !== null);
         if (genreId === null) {
+            if (document.querySelector('#fallbackPage.' + PAGE_CLASS)) {
+                scheduleClean();
+            }
             return null;
         }
         var page = findPage();
@@ -415,7 +466,9 @@
         if (!page || !api) {
             return null;
         }
-        page.classList.add(PAGE_CLASS);
+        // "noSecondaryNavPage": a page without tabs, like the native pages without tabs (search, settings...). Without
+        // it, the web client and themes such as ElegantFin leave room at the top for a row of tabs.
+        page.classList.add(PAGE_CLASS, 'noSecondaryNavPage');
         var view = page.querySelector('.' + VIEW_CLASS);
         if (view && view.getAttribute('data-genre-id') === genreId) {
             return null;
@@ -424,6 +477,12 @@
             view.parentNode.removeChild(view);
         }
         view = createView(genreId, getTexts());
+        view.addEventListener('click', function (event) {
+            var link = event.target && event.target.closest ? event.target.closest('a[href^="#/"]') : null;
+            if (link && view.contains(link)) {
+                openRoute(event, link.getAttribute('href'));
+            }
+        });
         page.appendChild(view);
         return load(api, page, view, genreId);
     }
@@ -468,6 +527,7 @@
         getYears: getYears,
         createCard: createCard,
         ensure: ensure,
+        openRoute: openRoute,
         stop: function () {
             if (state.observer) {
                 state.observer.disconnect();
