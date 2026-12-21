@@ -9,6 +9,14 @@
     "imageUrl": "",
     "versions": [
       {
+        "version": "1.4.2.0",
+        "changelog": "## What's Changed\n* Highlight the cards when selected with the keys or hovered by the mouse by @0nano in https://github.com/0nano/jellyfin-genres-section/pull/8\n\n\n**Full Changelog**: https://github.com/0nano/jellyfin-genres-section/compare/v1.4.1...v1.4.2",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/0nano/jellyfin-genres-section/releases/download/v1.4.2/genres-section_1.4.2.0.zip",
+        "checksum": "b24e2037058f9f668f015d540302f719",
+        "timestamp": "2026-12-21T18:57:17Z"
+      },
+      {
         "version": "1.4.1.0",
         "changelog": "## What's Changed\n* Fix the back button of the apps and the top space of the genre page by @0nano in https://github.com/0nano/jellyfin-genres-section/pull/7\n\n\n**Full Changelog**: https://github.com/0nano/jellyfin-genres-section/compare/v1.4.0...v1.4.1",
         "targetAbi": "12.0.0.0",
