@@ -128,7 +128,7 @@ function defineEmbyScroller(window) {
 
 function createHome(options) {
     options = options || {};
-    const dom = new JSDOM(`<!DOCTYPE html><html lang="${options.lang || 'fr'}"><head></head><body>${options.body || VANILLA_HOME}</body></html>`, {
+    const dom = new JSDOM(`<!DOCTYPE html><html lang="${options.lang || 'fr'}" class="${options.layout ? 'layout-' + options.layout : ''}"><head></head><body>${options.body || VANILLA_HOME}</body></html>`, {
         url: 'http://jellyfin.local:8096/web/#/home',
         runScripts: 'outside-only',
         pretendToBeVisual: true,

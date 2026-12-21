@@ -504,7 +504,7 @@ test('genre page: a click on a card opens it in the web client, movies and serie
         await page.selectOption('.genresSectionView-sortSelect', 'name');
 
         // A card opens the item, and the back button of the browser comes back to the genre.
-        await page.click(GENRE_CARDS + '[data-id] a.cardImageContainer >> nth=0');
+        await clickCard(page, GENRE_CARDS);
         await page.waitForURL(/\/web\/#\/details\?id=/);
         await page.waitForSelector('.itemName, .detailPagePrimaryContainer', { timeout: 20000 });
         await page.goBack();
@@ -631,7 +631,7 @@ test('genre page: in the apps, the back button of the header goes back (navigati
         assert.equal(typeof (await page.evaluate(() => window.history.state && window.history.state.idx)), 'number');
 
         // Poster -> item -> back -> genre -> back -> home.
-        await page.click(GENRE_CARDS + ' a.cardImageContainer >> nth=0');
+        await clickCard(page, GENRE_CARDS);
         await page.waitForURL(/#\/details\?id=/);
         await page.waitForSelector('.itemName, .detailPagePrimaryContainer', { timeout: 20000 });
         assert.equal(typeof (await page.evaluate(() => window.history.state && window.history.state.idx)), 'number');
@@ -642,6 +642,115 @@ test('genre page: in the apps, the back button of the header goes back (navigati
         await back.first().click();
         await page.waitForURL(/#\/home$/);
         await page.waitForSelector('#indexPage:not(.hide) .genresSectionPlugin .genresSection-card', { timeout: 20000 });
+        assert.deepEqual(errors, []);
+    } finally {
+        await page.close();
+    }
+});
+
+/** Clicks a card like a user, near the top left corner of its image (on the image or on the hover buttons layer). */
+async function clickCard(page, selector) {
+    const box = await page.locator(selector).first().locator('.cardScalable').boundingBox();
+    await page.mouse.click(box.x + 20, box.y + 20);
+}
+
+/** Style of the focused element: zoom of its card box and border of its image, as drawn by the web client. */
+function readFocus(page) {
+    return page.evaluate(() => {
+        const card = document.activeElement && document.activeElement.closest('.card');
+        if (!card) {
+            return { tag: document.activeElement ? document.activeElement.tagName : null };
+        }
+        return {
+            mine: card.classList.contains('genresSection-card') || card.classList.contains('genresSectionView-card'),
+            tag: card.tagName,
+            focused: document.activeElement === card,
+            transform: getComputedStyle(card.querySelector('.cardBox')).transform
+        };
+    });
+}
+
+test('TV layout: the cards are selected with the arrow keys and highlighted like the native cards', async () => {
+    const { page, errors } = await openHome();
+    try {
+        await page.evaluate(() => window.localStorage.setItem('layout', 'tv'));
+        await page.reload();
+        await page.waitForSelector('#indexPage:not(.hide) .genresSectionPlugin button.genresSection-card', { timeout: 30000 });
+        await page.waitForTimeout(1000);
+
+        // A native card of the home page, focused: the reference.
+        await page.focus('#indexPage:not(.hide) .verticalSection:not(.genresSectionPlugin) button.card');
+        await page.waitForTimeout(400);
+        const native = await readFocus(page);
+        assert.equal(native.tag, 'BUTTON');
+        assert.notEqual(native.transform, 'none');
+
+        // Arrow keys from the first genre card to the second.
+        await page.focus('.genresSectionPlugin .genresSection-card');
+        await page.keyboard.press('ArrowRight');
+        await page.waitForTimeout(400);
+        let focus = await readFocus(page);
+        assert.ok(focus.mine && focus.focused, JSON.stringify(focus));
+        assert.equal(focus.transform, native.transform);
+        await page.screenshot({ path: path.join(OUTPUT, 'tv-home-focus.png') });
+
+        // OK opens the genre page; the focus is on its first card, and moves with the arrow keys.
+        const genreId = await page.evaluate(() => document.activeElement.getAttribute('data-genre-id'));
+        await page.keyboard.press('Enter');
+        await page.waitForURL(new RegExp('#/genressection\\?genre=' + genreId + '$'));
+        await page.waitForSelector(GENRE_CARDS, { timeout: 20000 });
+        await page.waitForFunction(() => document.activeElement && document.activeElement.classList.contains('genresSectionView-card'), null, { timeout: 10000 });
+        await page.keyboard.press('ArrowRight');
+        await page.waitForTimeout(400);
+        focus = await readFocus(page);
+        assert.ok(focus.mine && focus.focused, JSON.stringify(focus));
+        assert.equal(focus.tag, 'BUTTON');
+        assert.equal(focus.transform, native.transform);
+        await page.screenshot({ path: path.join(OUTPUT, 'tv-genre-focus.png') });
+
+        // OK opens the item.
+        await page.keyboard.press('Enter');
+        await page.waitForURL(/#\/details\?id=/);
+        await page.waitForSelector('.itemName, .detailPagePrimaryContainer', { timeout: 20000 });
+        assert.deepEqual(errors, []);
+    } finally {
+        await page.evaluate(() => window.localStorage.removeItem('layout')).catch(() => {});
+        await page.close();
+    }
+});
+
+test('genre page: the mouse over a card shows the buttons of the web client, which work', async () => {
+    const { page, errors } = await openHome();
+    try {
+        await page.goto(jf.BASE + '/web/#/genressection?genre=science-fiction');
+        await page.waitForSelector(GENRE_CARDS, { timeout: 20000 });
+        const card = page.locator(GENRE_CARDS).first();
+        const overlay = card.locator('.cardOverlayContainer');
+        assert.equal(await overlay.evaluate((e) => getComputedStyle(e).opacity), '0');
+        await card.hover();
+        await page.waitForTimeout(500);
+        assert.equal(await overlay.evaluate((e) => getComputedStyle(e).opacity), '1');
+        await page.screenshot({ path: path.join(OUTPUT, 'genre-hover.png') });
+
+        // The favorite button of the web client (emby-ratingbutton) marks the item.
+        const itemId = await card.getAttribute('data-id');
+        const favorite = card.locator('button[is="emby-ratingbutton"]');
+        await favorite.click();
+        await page.waitForFunction(async ([id, token, user]) => {
+            const r = await fetch('/Users/' + user + '/Items/' + id, { headers: { Authorization: 'MediaBrowser Token="' + token + '"' } });
+            return (await r.json()).UserData.IsFavorite === true;
+        }, [itemId, session.token, session.userId], { timeout: 10000, polling: 500 });
+        await favorite.click();
+        await page.waitForFunction(async ([id, token, user]) => {
+            const r = await fetch('/Users/' + user + '/Items/' + id, { headers: { Authorization: 'MediaBrowser Token="' + token + '"' } });
+            return (await r.json()).UserData.IsFavorite === false;
+        }, [itemId, session.token, session.userId], { timeout: 10000, polling: 500 });
+        // Still on the genre page: the buttons do not open the item.
+        assert.match(page.url(), /#\/genressection\?genre=science-fiction$/);
+
+        // A click on the card (overlay) opens the item.
+        await clickCard(page, GENRE_CARDS);
+        await page.waitForURL(/#\/details\?id=/);
         assert.deepEqual(errors, []);
     } finally {
         await page.close();

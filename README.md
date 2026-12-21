@@ -22,6 +22,9 @@ L'extension est construite sur le [modèle officiel d'extension Jellyfin](https:
 - Nom du genre écrit en grand sur l'image de la carte, comme sur les cartes « Mes médias » (seul texte de la carte :
   ni texte en dessous, ni icône ; compatible avec les thèmes comme ElegantFin, testé dans les tests de bout en bout). Le texte fait partie de la page : il reste lisible si l'image manque ou ne se charge pas (fond par défaut de
   Jellyfin). Le nombre de films et de séries apparaît dans l'infobulle de la carte.
+- Mise en page TV (télécommande, flèches du clavier) : comme les cartes de Jellyfin, les cartes de la section et de la
+  page de genre sont des boutons qui prennent le focus, mis en évidence par le client web et le thème (agrandissement) ;
+  sur la page de genre, le focus est placé sur la première carte.
 - La section ne se recharge pas d'elle-même : ses données sont relues seulement en revenant sur l'accueil, et elle n'est
   reconstruite que si son contenu change (titre, genres, position), pas pour un simple changement d'image aléatoire.
 - Page de genre intégrée au client web (`#/genressection?genre=<id>`), sur le modèle des pages de Jellyfin : en-tête,
@@ -29,7 +32,8 @@ L'extension est construite sur le [modèle officiel d'extension Jellyfin](https:
   - sections « Films » et « Séries » séparées, avec les titres de section de l'accueil (`verticalSection`, `sectionTitle`) ;
   - grilles d'affiches identiques à celles des bibliothèques Films et Séries (`itemsContainer vertical-wrap`, cartes
     `portraitCard` de même taille), avec titre, année et indicateurs « vu » / épisodes restants ;
-  - tri par nom, année, note ou date d'ajout, dans une liste déroulante `emby-select` (le choix est mémorisé).
+  - tri par nom, année, note ou date d'ajout, dans une liste déroulante `emby-select` (le choix est mémorisé) ;
+  - au survol de la souris (mise en page desktop), les boutons des cartes de Jellyfin : lecture, vu, favori, menu.
 
   Dans la mise en page « legacy » (ancienne interface), le nom du genre s'affiche dans l'en-tête.
   Un clic sur une affiche ouvre la fiche Jellyfin de l'élément.

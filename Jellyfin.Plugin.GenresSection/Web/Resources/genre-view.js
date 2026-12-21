@@ -35,7 +35,9 @@
             name: 'Nom',
             year: 'Année',
             rating: 'Note',
-            added: 'Date d\'ajout'
+            added: 'Date d\'ajout',
+            play: 'Lire',
+            more: 'Plus'
         },
         en: {
             movies: 'Movies',
@@ -49,7 +51,9 @@
             name: 'Name',
             year: 'Year',
             rating: 'Rating',
-            added: 'Date added'
+            added: 'Date added',
+            play: 'Play',
+            more: 'More'
         }
     };
 
@@ -200,15 +204,67 @@
         return node;
     }
 
+    function getLayout() {
+        var classes = document.documentElement.classList;
+        if (classes.contains('layout-tv')) {
+            return 'tv';
+        }
+        return classes.contains('layout-desktop') ? 'desktop' : 'mobile';
+    }
+
+    function escapeAttribute(value) {
+        return String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    }
+
+    /**
+     * The buttons shown on the card when the mouse is over it, as on the cards of the libraries (desktop layout):
+     * play, played, favorite, more. They are handled by the web client (its item container and its buttons).
+     */
+    function getHoverMenuHtml(item, serverId, texts) {
+        var button = 'cardOverlayButton cardOverlayButton-hover itemAction paper-icon-button-light';
+        var userData = item.UserData || {};
+        var data = ' data-id="' + escapeAttribute(item.Id) + '" data-serverid="' + escapeAttribute(serverId) + '" data-itemtype="'
+            + escapeAttribute(item.Type || '') + '"';
+        return '<div class="cardOverlayContainer itemAction" data-action="link">'
+            + '<button is="paper-icon-button-light" class="' + button + ' cardOverlayFab-primary" data-action="resume" title="' + texts.play + '">'
+            + '<span class="material-icons cardOverlayButtonIcon cardOverlayButtonIcon-hover play_arrow" aria-hidden="true"></span></button>'
+            + '<div class="cardOverlayButton-br flex">'
+            + '<button is="emby-playstatebutton" type="button" data-action="none" class="' + button + '"' + data
+            + ' data-played="' + (userData.Played === true) + '"><span class="material-icons cardOverlayButtonIcon cardOverlayButtonIcon-hover check" aria-hidden="true"></span></button>'
+            + '<button is="emby-ratingbutton" type="button" data-action="none" class="' + button + '"' + data
+            + ' data-likes="' + (userData.Likes == null ? '' : userData.Likes) + '" data-isfavorite="' + (userData.IsFavorite === true) + '">'
+            + '<span class="material-icons cardOverlayButtonIcon cardOverlayButtonIcon-hover favorite" aria-hidden="true"></span></button>'
+            + '<button is="paper-icon-button-light" class="' + button + '" data-action="menu" title="' + texts.more + '">'
+            + '<span class="material-icons cardOverlayButtonIcon cardOverlayButtonIcon-hover more_vert" aria-hidden="true"></span></button>'
+            + '</div></div>';
+    }
+
     /**
      * A card with the markup and the classes of the cards of the libraries (cardBuilder, "portraitCard" shape, title
-     * and year under the image, played indicator).
+     * and year under the image, played indicator), in the variant of the layout of the web client:
+     * - TV (remote, arrow keys): the card is a focusable button; the web client shows the focus (zoom, border);
+     * - desktop: the card shows the play / played / favorite / more buttons when the mouse is over it;
+     * - mobile: the card only.
+     * The item is opened by the web client ("itemAction" with data-action "link"), as from its own cards.
      */
-    function createCard(api, item, serverId) {
+    function createCard(api, item, serverId, layout) {
+        var texts = getTexts();
+        var tv = (layout || getLayout()) === 'tv';
+        var desktop = (layout || getLayout()) === 'desktop';
         var url = getDetailsUrl(item, serverId);
-        var card = element('div', 'card portraitCard card-hoverable card-withuserdata ' + VIEW_CLASS + '-card');
+        var server = item.ServerId || serverId || '';
+        var card = element(tv ? 'button' : 'div', 'card portraitCard card-hoverable card-withuserdata ' + VIEW_CLASS + '-card'
+            + (tv ? ' show-focus show-animation itemAction' : ''));
         card.setAttribute('data-id', item.Id);
+        card.setAttribute('data-serverid', server);
         card.setAttribute('data-type', item.Type || '');
+        card.setAttribute('data-isfolder', String(item.Type === 'Series'));
+        if (tv) {
+            card.type = 'button';
+            card.setAttribute('data-action', 'link');
+            card.setAttribute('data-href', url);
+            card.setAttribute('aria-label', item.Name || '');
+        }
 
         var box = element('div', 'cardBox cardBox-bottompadded');
         card.appendChild(box);
@@ -216,9 +272,13 @@
         box.appendChild(scalable);
         scalable.appendChild(element('div', 'cardPadder cardPadder-portrait'));
 
-        var image = element('a', 'cardImageContainer coveredImage cardContent');
-        image.href = url;
-        image.setAttribute('aria-label', item.Name || '');
+        var image = element(tv ? 'div' : 'a', 'cardImageContainer coveredImage cardContent');
+        if (!tv) {
+            image.className += ' itemAction';
+            image.href = url;
+            image.setAttribute('data-action', 'link');
+            image.setAttribute('aria-label', item.Name || '');
+        }
         var imageUrl = getImageUrl(api, item);
         if (imageUrl) {
             image.style.backgroundImage = 'url("' + imageUrl.replace(/"/g, '%22') + '")';
@@ -241,18 +301,28 @@
             image.appendChild(indicators);
         }
         scalable.appendChild(image);
+        if (desktop) {
+            // Created as markup so that the web client upgrades its buttons.
+            scalable.insertAdjacentHTML('beforeend', getHoverMenuHtml(item, server, texts));
+        }
 
         var title = element('div', 'cardText cardTextCentered cardText-first');
         var titleBdi = element('bdi');
-        var titleLink = element('a', 'textActionButton', item.Name || '');
-        titleLink.href = url;
-        titleLink.title = item.Name || '';
-        titleBdi.appendChild(titleLink);
+        if (tv) {
+            // Like the web client: no link in a card that is itself a button.
+            titleBdi.textContent = item.Name || '';
+        } else {
+            var titleLink = element('a', 'itemAction textActionButton', item.Name || '');
+            titleLink.href = url;
+            titleLink.title = item.Name || '';
+            titleLink.setAttribute('data-action', 'link');
+            titleBdi.appendChild(titleLink);
+        }
         title.appendChild(titleBdi);
         box.appendChild(title);
 
         var secondary = element('div', 'cardText cardTextCentered cardText-secondary');
-        var secondaryBdi = element('bdi', null, getYears(item) || ' ');
+        var secondaryBdi = element('bdi', null, getYears(item) || '\u00a0');
         secondary.appendChild(secondaryBdi);
         box.appendChild(secondary);
         return card;
@@ -353,6 +423,24 @@
         }
     }
 
+    /**
+     * TV layout: the focus goes to the first card, as on the pages of the web client (which focus their content when
+     * they are shown), so that the remote navigates the genre right away.
+     */
+    function focusFirstCard(view) {
+        if (getLayout() !== 'tv') {
+            return;
+        }
+        var active = document.activeElement;
+        if (active && active !== document.body && view.contains(active)) {
+            return;
+        }
+        var card = view.querySelector('.verticalSection:not(.hide) .card');
+        if (card) {
+            card.focus();
+        }
+    }
+
     function load(api, page, view, genreId) {
         var texts = getTexts();
         var request = ++state.request;
@@ -370,6 +458,7 @@
             select.value = readSort();
             view.querySelector('.' + VIEW_CLASS + '-toolbar').classList.remove('hide');
             render(api, view, data, select.value);
+            focusFirstCard(view);
             select.addEventListener('change', function () {
                 writeSort(select.value);
                 render(api, view, data, select.value);
@@ -410,16 +499,42 @@
      */
     function openRoute(event, href) {
         if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
-            return;
+            return false;
         }
         var router = window.Emby && window.Emby.Page;
         if (!router || typeof router.show !== 'function') {
-            return;
+            return false;
         }
         event.preventDefault();
         Promise.resolve(router.show(href)).catch(function (error) {
             console.error('[GenresSection]', error);
         });
+        return true;
+    }
+
+    /**
+     * Fallback when the item container of the web client did not open the item (it handles the "itemAction"
+     * elements itself): opens the item of the clicked card or title, never for the buttons of the card.
+     */
+    function onViewClick(view, event) {
+        var target = event.target;
+        if (event.defaultPrevented || !target || !target.closest) {
+            return;
+        }
+        var card = target.closest('.card');
+        var button = target.closest('button');
+        if (!card || !view.contains(card) || (button && button !== card)) {
+            return;
+        }
+        var link = target.closest('a[href^="#/"]') || card.querySelector('a.cardImageContainer');
+        var href = card.getAttribute('data-href') || (link && link.getAttribute('href'));
+        if (!href) {
+            return;
+        }
+        // A plain link is followed by the browser without the router; the other elements are not links.
+        if (!openRoute(event, href) && !(target.closest('a[href]'))) {
+            window.location.hash = href.substring(1);
+        }
     }
 
     /**
@@ -478,10 +593,7 @@
         }
         view = createView(genreId, getTexts());
         view.addEventListener('click', function (event) {
-            var link = event.target && event.target.closest ? event.target.closest('a[href^="#/"]') : null;
-            if (link && view.contains(link)) {
-                openRoute(event, link.getAttribute('href'));
-            }
+            onViewClick(view, event);
         });
         page.appendChild(view);
         return load(api, page, view, genreId);
@@ -526,6 +638,7 @@
         getDetailsUrl: getDetailsUrl,
         getYears: getYears,
         createCard: createCard,
+        getLayout: getLayout,
         ensure: ensure,
         openRoute: openRoute,
         stop: function () {
