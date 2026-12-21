@@ -223,10 +223,50 @@
      * text it shows on cards without image), and only there: no text under the card, no icon. The text is part of the page, not of
      * the image: it stays when the image is missing or fails to load, on the default card background of the web client.
      */
+    /**
+     * TV layout of the web client (remote / arrow keys): its cards are then buttons that take the focus, and the focus
+     * is shown by the web client and the themes (zoom "show-animation", border "show-focus").
+     */
+    function isTvLayout() {
+        return document.documentElement.classList.contains('layout-tv');
+    }
+
+    /**
+     * Opens a route of the web client like its own cards do: through its router (appRouter, window.Emby.Page), so that
+     * the history and the back button of the apps (iOS, Android...) work as on the other pages. Returns false when the
+     * click is left to the browser (modified click, no router).
+     */
+    function openRoute(event, url) {
+        if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+            return false;
+        }
+        var router = window.Emby && window.Emby.Page;
+        if (!router || typeof router.show !== 'function') {
+            return false;
+        }
+        event.preventDefault();
+        Promise.resolve(router.show(url)).catch(function (error) {
+            console.error('[GenresSection]', error);
+        });
+        return true;
+    }
+
     function createCard(api, card) {
-        var element = document.createElement('div');
-        element.className = 'card overflowBackdropCard card-hoverable genresSection-card';
+        var tv = isTvLayout();
+        var pageUrl = getGenrePageUrl(card);
+        var counts = formatCounts(card);
+        var label = counts ? card.Name + ' (' + counts + ')' : card.Name;
+        // Same element as the cards of the web client: a focusable button in the TV layout, otherwise a block holding
+        // a link.
+        var element = document.createElement(tv ? 'button' : 'div');
+        element.className = 'card overflowBackdropCard card-hoverable genresSection-card' + (tv ? ' show-focus show-animation' : '');
         element.setAttribute('data-genre-id', card.Id);
+        if (tv) {
+            element.type = 'button';
+            element.title = label;
+            element.setAttribute('aria-label', label);
+            element.setAttribute('data-href', pageUrl);
+        }
 
         var box = document.createElement('div');
         box.className = 'cardBox cardBox-bottompadded';
@@ -241,15 +281,16 @@
         scalable.appendChild(padder);
 
         var url = getImageUrl(api, card.Image);
-        var counts = formatCounts(card);
-        var link = document.createElement('a');
+        var link = document.createElement(tv ? 'div' : 'a');
         // The default background shows under the image, and alone when there is no image or it fails to load.
         // Not "coveredImage": the image is shown whole (see below), not cropped to the card.
         link.className = 'cardImageContainer cardContent genresSection-cardLink defaultCardBackground defaultCardBackground'
             + ((hashCode(card.Id) % 5) + 1);
-        link.href = getGenrePageUrl(card);
-        link.title = counts ? card.Name + ' (' + counts + ')' : card.Name;
-        link.setAttribute('aria-label', link.title);
+        if (!tv) {
+            link.href = pageUrl;
+            link.title = label;
+            link.setAttribute('aria-label', label);
+        }
         if (url) {
             // The image is shown whole ("contain"): an image that is not 16:9 (4:3 backdrop, poster...) is neither
             // cropped nor zoomed. Behind it, the same image blurred and darkened fills the rest of the card instead of
@@ -277,21 +318,17 @@
         link.appendChild(title);
         scalable.appendChild(link);
 
-        // Like the cards of the web client: opened through its router (appRouter), so that the history and the back
-        // button of the apps (iOS, Android...) work as on the other pages. Without the router, the link is followed.
-        link.addEventListener('click', function (event) {
-            if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
-                return;
-            }
-            var router = window.Emby && window.Emby.Page;
-            if (!router || typeof router.show !== 'function') {
-                return;
-            }
-            event.preventDefault();
-            Promise.resolve(router.show(link.getAttribute('href'))).catch(function (error) {
-                console.error('[GenresSection]', error);
+        if (tv) {
+            element.addEventListener('click', function (event) {
+                if (!openRoute(event, pageUrl) && !event.defaultPrevented) {
+                    window.location.hash = pageUrl.substring(1);
+                }
             });
-        });
+        } else {
+            link.addEventListener('click', function (event) {
+                openRoute(event, pageUrl);
+            });
+        }
         return element;
     }
 
@@ -415,6 +452,7 @@
             }
             if (section && (section.getAttribute('data-user-id') !== userId
                 || section.getAttribute('data-version') !== String(data.__version)
+                || section.getAttribute('data-layout-tv') !== String(isTvLayout())
                 || !isPlaced(current, section, computePlacement(current, section, data.Position)))) {
                 // Replaced rather than moved: see placeSection.
                 section.parentNode.removeChild(section);
@@ -426,6 +464,7 @@
                 section = renderSection(api, data);
                 section.setAttribute('data-user-id', userId);
                 section.setAttribute('data-version', String(data.__version));
+                section.setAttribute('data-layout-tv', String(isTvLayout()));
             }
             placeSection(current, section, data.Position);
             ensureItemsContainerApi(section);
@@ -514,6 +553,7 @@
         ensureSection: ensureSection,
         formatCounts: formatCounts,
         getGenrePageUrl: getGenrePageUrl,
+        isTvLayout: isTvLayout,
         clearCache: function () {
             state.cache = null;
             state.loading = null;

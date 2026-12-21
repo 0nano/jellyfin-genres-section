@@ -54,7 +54,7 @@ function createApiClient(response) {
 
 function createPage(options) {
     options = options || {};
-    const dom = new JSDOM(`<!DOCTYPE html><html lang="${options.lang || 'fr'}"><head></head><body>${options.body === undefined ? FALLBACK_PAGE : options.body}</body></html>`, {
+    const dom = new JSDOM(`<!DOCTYPE html><html lang="${options.lang || 'fr'}" class="${options.layout ? 'layout-' + options.layout : ''}"><head></head><body>${options.body === undefined ? FALLBACK_PAGE : options.body}</body></html>`, {
         url: 'http://jellyfin.local:8096/web/' + (options.hash === undefined ? '#/genressection?genre=science-fiction' : options.hash),
         runScripts: 'outside-only',
         pretendToBeVisual: true,
@@ -329,6 +329,76 @@ test('the genre is removed from the page when the web client shows another unkno
     assert.equal(page.querySelector('.genresSectionView'), null);
     assert.ok(!page.classList.contains('genresSectionPage'));
     assert.ok(!page.classList.contains('noSecondaryNavPage'));
+});
+
+test('TV layout: the cards are focusable buttons that the web client highlights, the first one gets the focus', async () => {
+    const { document, window } = createPage({ layout: 'tv' });
+    const shown = [];
+    window.Emby = { Page: { show: (path) => { shown.push(path); return Promise.resolve(); } } };
+    await wait(20);
+
+    const card = document.querySelector('.card[data-id="m1"]');
+    assert.equal(card.tagName, 'BUTTON');
+    assert.equal(card.type, 'button');
+    for (const name of ['card', 'portraitCard', 'card-hoverable', 'show-focus', 'show-animation', 'itemAction']) {
+        assert.ok(card.classList.contains(name), name);
+    }
+    assert.equal(card.getAttribute('data-action'), 'link');
+    assert.equal(card.getAttribute('data-serverid'), 'srv');
+    assert.equal(card.getAttribute('data-isfolder'), 'false');
+    assert.equal(document.querySelector('.card[data-id="s1"]').getAttribute('data-isfolder'), 'true');
+    // No link nor other focusable element inside the button, like the cards of the web client.
+    assert.equal(card.querySelectorAll('a, button').length, 0);
+    assert.equal(card.querySelector('.cardImageContainer').tagName, 'DIV');
+    assert.equal(card.querySelector('.cardText-first').textContent, 'Alien');
+    assert.equal(card.querySelector('.cardOverlayContainer'), null);
+    // The remote starts on the first card.
+    assert.equal(document.activeElement, document.querySelector('.genresSectionView-movies .card'));
+
+    // OK on the remote (click): opened through the router when the item container of the web client did not.
+    card.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    assert.deepEqual(shown, ['#/details?id=m1&serverId=srv']);
+});
+
+test('desktop layout: the cards show the buttons of the web client when the mouse is over them', async () => {
+    const { document, window } = createPage({ layout: 'desktop' });
+    const shown = [];
+    window.Emby = { Page: { show: (path) => { shown.push(path); return Promise.resolve(); } } };
+    await wait(20);
+
+    const card = document.querySelector('.card[data-id="m1"]');
+    assert.equal(card.tagName, 'DIV');
+    assert.ok(card.classList.contains('card-hoverable'));
+    const overlay = card.querySelector('.cardScalable > .cardOverlayContainer.itemAction');
+    assert.equal(overlay.getAttribute('data-action'), 'link');
+    const buttons = Array.from(overlay.querySelectorAll('button'));
+    assert.deepEqual(buttons.map((b) => [b.getAttribute('is'), b.getAttribute('data-action')]), [
+        ['paper-icon-button-light', 'resume'],
+        ['emby-playstatebutton', 'none'],
+        ['emby-ratingbutton', 'none'],
+        ['paper-icon-button-light', 'menu']
+    ]);
+    assert.ok(buttons[0].classList.contains('cardOverlayFab-primary'));
+    assert.equal(buttons[0].title, 'Lire');
+    assert.equal(buttons[1].getAttribute('data-played'), 'true');
+    assert.equal(buttons[1].getAttribute('data-id'), 'm1');
+    assert.equal(buttons[2].getAttribute('data-isfavorite'), 'false');
+    for (const b of buttons) {
+        assert.ok(b.classList.contains('cardOverlayButton-hover'));
+    }
+    // The image and the title are items actions of the web client.
+    assert.equal(card.querySelector('a.cardImageContainer').getAttribute('data-action'), 'link');
+    assert.ok(card.querySelector('a.cardImageContainer').classList.contains('itemAction'));
+
+    // A click on the overlay (outside its buttons) opens the item; a click on a button does not.
+    overlay.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    buttons[3].dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    assert.deepEqual(shown, ['#/details?id=m1&serverId=srv']);
+
+    // No hover menu in the mobile layout (touch), like the web client.
+    const mobile = createPage({ layout: 'mobile' });
+    await wait(20);
+    assert.equal(mobile.document.querySelector('.cardOverlayContainer'), null);
 });
 
 test('route and helpers', () => {

@@ -366,6 +366,43 @@ test('with the router of the web client, a card opens the genre page through it,
     assert.equal(shown.length, 1);
 });
 
+test('TV layout: the cards are focusable buttons that the web client highlights', async () => {
+    const { document, window } = createHome({ layout: 'tv' });
+    const shown = [];
+    window.Emby = { Page: { show: (path) => { shown.push(path); return Promise.resolve(); } } };
+    await settle();
+
+    const card = document.querySelector('.genresSection-card[data-genre-id="horreur"]');
+    assert.equal(card.tagName, 'BUTTON');
+    assert.equal(card.type, 'button');
+    for (const name of ['card', 'overflowBackdropCard', 'card-hoverable', 'show-focus', 'show-animation']) {
+        assert.ok(card.classList.contains(name), name);
+    }
+    assert.equal(card.querySelectorAll('a, button').length, 0);
+    assert.equal(card.getAttribute('aria-label'), 'Horreur (1 film)');
+    assert.equal(card.querySelector('.genresSection-cardTitle').textContent, 'Horreur');
+    card.focus();
+    assert.equal(document.activeElement, card);
+    card.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    assert.deepEqual(shown, ['#/genressection?genre=horreur']);
+
+    // Without the router: the hash is changed.
+    delete window.Emby;
+    document.querySelector('.genresSection-card[data-genre-id="action"]').dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    assert.equal(window.location.hash, '#/genressection?genre=action');
+});
+
+test('the section is rebuilt when the layout changes (TV / other)', async () => {
+    const { document, window } = createHome();
+    await settle();
+    assert.equal(document.querySelector('.genresSection-card').tagName, 'DIV');
+    document.documentElement.classList.add('layout-tv');
+    window.document.dispatchEvent(new window.Event('viewshow'));
+    await settle();
+    assert.equal(document.querySelectorAll('.genresSectionPlugin').length, 1);
+    assert.equal(document.querySelector('.genresSection-card').tagName, 'BUTTON');
+});
+
 test('genre names are rendered as text (no HTML injection)', async () => {
     const data = Object.assign({}, SECTION_DATA, {
         Title: '<b>Genres</b>',
