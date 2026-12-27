@@ -9,6 +9,14 @@
     "imageUrl": "",
     "versions": [
       {
+        "version": "1.5.0.0",
+        "changelog": "## What's Changed\n* Use only the classes of jellyfin-web, align the section title spacing by @0nano in https://github.com/0nano/jellyfin-genres-section/pull/9\n\n\n**Full Changelog**: https://github.com/0nano/jellyfin-genres-section/compare/v1.4.2...v1.5.0",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/0nano/jellyfin-genres-section/releases/download/v1.5.0/genres-section_1.5.0.0.zip",
+        "checksum": "2d9c94a2c487bd7a8761ab1ed4912821",
+        "timestamp": "2026-12-27T10:50:57Z"
+      },
+      {
         "version": "1.4.2.0",
         "changelog": "## What's Changed\n* Highlight the cards when selected with the keys or hovered by the mouse by @0nano in https://github.com/0nano/jellyfin-genres-section/pull/8\n\n\n**Full Changelog**: https://github.com/0nano/jellyfin-genres-section/compare/v1.4.1...v1.4.2",
         "targetAbi": "12.0.0.0",
