@@ -331,8 +331,8 @@
 
     function createSection(kind) {
         var section = element('div', 'verticalSection ' + VIEW_CLASS + '-section ' + VIEW_CLASS + '-' + kind + ' hide');
-        section.innerHTML = '<div class="sectionTitleContainer sectionTitleContainer-cards padded-left padded-right">'
-            + '<h2 class="sectionTitle sectionTitle-cards"></h2></div>'
+        section.innerHTML = '<div class="sectionTitleContainer sectionTitleContainer-cards padded-left">'
+            + '<a class="sectionTitleTextButton"><h2 class="sectionTitle sectionTitle-cards"></h2></a></div>'
             + '<div is="emby-itemscontainer" class="itemsContainer vertical-wrap padded-left padded-right focuscontainer-x"'
             + ' data-multiselect="false" data-contextmenu="false"></div>';
         return section;

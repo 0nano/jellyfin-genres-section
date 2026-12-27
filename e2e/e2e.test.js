@@ -443,28 +443,42 @@ test('home page: an image that is not 16:9 is shown whole, not cropped nor zoome
 /** Offsets of a home section: from its top to its title, and from its title to its first card. */
 function sectionOffsets(page, selector) {
     return page.evaluate((sel) => {
-        const section = typeof sel === 'string' ? document.querySelector(sel)
-            : Array.from(document.querySelectorAll('#indexPage:not(.hide) #homeTab .sections .verticalSection'))
-                .find((s) => s.querySelector('.sectionTitle') && s.querySelector('.sectionTitle').textContent.trim() === sel.title);
-        const title = section.querySelector('.sectionTitle');
-        const card = section.querySelector('.card');
-        const top = section.getBoundingClientRect().top;
-        return {
-            titleOffset: Math.round(title.getBoundingClientRect().top - top),
-            cardOffset: Math.round(card.getBoundingClientRect().top - title.getBoundingClientRect().top),
-            titleFont: getComputedStyle(title).fontSize,
-            titlePaddingLeft: getComputedStyle(title).paddingLeft
-        };
+        // A native home section titled with a "more" link (recently added...), or the sections of the selector.
+        const sections = sel ? Array.from(document.querySelectorAll(sel))
+            : [Array.from(document.querySelectorAll('#indexPage:not(.hide) #homeTab .sections .verticalSection'))
+                .find((s) => !s.closest('.genresSectionPlugin') && s.querySelector('.sectionTitleTextButton .sectionTitle') && s.querySelector('.card'))];
+        return sections.map((section) => {
+            const title = section.querySelector('.sectionTitle');
+            const card = section.querySelector('.card');
+            const top = section.getBoundingClientRect().top;
+            return {
+                titleOffset: Math.round(title.getBoundingClientRect().top - top),
+                cardOffset: Math.round(card.getBoundingClientRect().top - title.getBoundingClientRect().top),
+                titleLeft: Math.round(title.getBoundingClientRect().left),
+                titleFont: getComputedStyle(title).fontSize
+            };
+        });
     }, selector);
 }
 
-test('home page: the title of the section has the spacing of the "My media" section of the web client', async () => {
+test('home and genre pages: the section titles have the markup and spacing of the titles of the home sections', async () => {
     const { page } = await openHome({ viewport: { width: 1400, height: 1200 } });
     try {
         await page.waitForTimeout(1000);
-        const native = await sectionOffsets(page, { title: 'Mes médias' });
+        const [native] = await sectionOffsets(page, null);
+        assert.ok(native, 'a native home section with a "more" link');
         const ours = await sectionOffsets(page, '#indexPage:not(.hide) .genresSectionPlugin');
-        assert.deepEqual(ours, native);
+        assert.deepEqual(ours, [native]);
+        const markup = '.sectionTitleContainer.sectionTitleContainer-cards.padded-left > a.sectionTitleTextButton > h2.sectionTitle.sectionTitle-cards';
+        assert.equal(await page.locator('#indexPage:not(.hide) .genresSectionPlugin > ' + markup).count(), 1);
+
+        await page.goto(jf.BASE + '/web/#/genressection?genre=science-fiction');
+        await page.waitForSelector(GENRE_CARDS, { timeout: 20000 });
+        await page.waitForTimeout(500);
+        const genre = await sectionOffsets(page, '#fallbackPage .genresSectionView .verticalSection:not(.hide)');
+        assert.equal(genre.length, 2);
+        assert.deepEqual(genre, [native, native]);
+        assert.equal(await page.locator('#fallbackPage .genresSectionView .verticalSection > ' + markup).count(), 2);
     } finally {
         await page.close();
     }
