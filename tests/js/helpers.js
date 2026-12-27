@@ -69,10 +69,10 @@ const VANILLA_HOME = `
 <div id="indexPage" data-role="page" class="page homePage libraryPage">
   <div class="tabContent pageTabContent is-active" id="homeTab" data-index="0">
     <div class="sections homeSectionsContainer">
-      <div class="verticalSection section0"><h2>Mes médias</h2></div>
-      <div class="verticalSection section1"><h2>Reprendre</h2></div>
+      <div class="verticalSection section0"><h2 class="sectionTitle sectionTitle-cards padded-left">Mes médias</h2></div>
+      <div class="verticalSection section1"><h2 class="sectionTitle sectionTitle-cards padded-left">Reprendre</h2></div>
       <div class="verticalSection section2"></div>
-      <div class="verticalSection section3"><h2>Derniers films</h2></div>
+      <div class="verticalSection section3"><h2 class="sectionTitle sectionTitle-cards padded-left">Derniers films</h2></div>
     </div>
   </div>
   <div class="tabContent pageTabContent" id="favoritesTab" data-index="1"><div class="sections"></div></div>
@@ -84,10 +84,10 @@ const HSS_HOME = `
   <div class="tabContent pageTabContent is-active" id="homeTab" data-index="0">
     <div class="sections homeSectionsContainer" style="display:flex;flex-direction:column">
       <div id="hssLoadingIndicator" class="verticalSection" style="order: 2147000000;display:none;"><div class="docspinner"></div></div>
-      <div data-page="1" style="order:2;" class="verticalSection LatestMovies section0"><h2>Latest movies</h2></div>
-      <div data-page="1" style="order:0;" class="verticalSection MyMedia section1"><h2>My media</h2></div>
-      <div data-page="1" style="order:1;" class="verticalSection ContinueWatching section2"><h2>Continue</h2></div>
-      <div data-page="1" style="order:3;" class="verticalSection NextUp section3"><h2>Next up</h2></div>
+      <div data-page="1" style="order:2;" class="verticalSection LatestMovies section0"><div class="sectionTitleContainer sectionTitleContainer-cards padded-left"><h2 class="sectionTitle sectionTitle-cards">Latest movies</h2></div></div>
+      <div data-page="1" style="order:0;" class="verticalSection MyMedia section1"><div class="sectionTitleContainer sectionTitleContainer-cards padded-left"><h2 class="sectionTitle sectionTitle-cards">My media</h2></div></div>
+      <div data-page="1" style="order:1;" class="verticalSection ContinueWatching section2"><div class="sectionTitleContainer sectionTitleContainer-cards padded-left"><h2 class="sectionTitle sectionTitle-cards">Continue</h2></div></div>
+      <div data-page="1" style="order:3;" class="verticalSection NextUp section3"><div class="sectionTitleContainer sectionTitleContainer-cards padded-left"><h2 class="sectionTitle sectionTitle-cards">Next up</h2></div></div>
     </div>
   </div>
 </div>`;

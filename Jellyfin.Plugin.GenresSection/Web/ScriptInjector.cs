@@ -27,11 +27,12 @@ public static class ScriptInjector
     /// <returns>The HTML tags.</returns>
     public static string BuildTags(string version)
     {
-        // Relative URLs: index.html is served from {baseUrl}/web/, so "../GenresSection/..." works with or without a base URL.
+        // Relative URL: index.html is served from {baseUrl}/web/, so "../GenresSection/..." works with or without a base URL.
+        // No style sheet: the plugin only uses the classes of the web client.
         var v = Uri.EscapeDataString(version);
         return string.Format(
             CultureInfo.InvariantCulture,
-            "<link rel=\"stylesheet\" {0} href=\"../GenresSection/client.css?v={1}\" /><script {0} src=\"../GenresSection/client.js?v={1}\" defer></script>",
+            "<script {0} src=\"../GenresSection/client.js?v={1}\" defer></script>",
             Marker,
             v);
     }

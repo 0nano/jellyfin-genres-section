@@ -82,7 +82,6 @@ test('the genre is shown in the page of the web client, in place of its "page no
     assert.ok(page.classList.contains('genresSectionPage'));
     // A page without tabs: no room left at the top for a row of tabs (web client, ElegantFin...).
     assert.ok(page.classList.contains('noSecondaryNavPage'));
-    assert.ok(document.documentElement.classList.contains('genresSectionRoute'));
     // The page of the web client is kept (header, back button, transitions): only its content is replaced.
     assert.equal(page.getAttribute('data-role'), 'page');
     assert.equal(page.getAttribute('data-title'), 'Science-Fiction');
@@ -90,10 +89,16 @@ test('the genre is shown in the page of the web client, in place of its "page no
     assert.equal(page.querySelectorAll(':scope > .genresSectionView').length, 1);
     assert.deepEqual(api.calls, ['http://jellyfin.local:8096/GenresSection/Genres/science-fiction/Items']);
 
-    // The "page not found" text is hidden by the style sheet of the plugin.
-    const css = readResource('genre-view.css');
-    assert.match(css, /\.genresSectionRoute #fallbackPage > :not\(\.genresSectionView\)/);
-    assert.match(css, /#fallbackPage\.genresSectionPage > :not\(\.genresSectionView\)/);
+    // The "page not found" content is hidden with the "hide" class of the web client: no style of the plugin.
+    const others = Array.from(page.children).filter((el) => !el.classList.contains('genresSectionView'));
+    assert.equal(others.length, 1);
+    for (const el of others) {
+        assert.ok(el.classList.contains('hide'));
+    }
+    assert.throws(() => readResource('genre-view.css'), /ENOENT/);
+    assert.equal(document.querySelector('style, link[rel=stylesheet]'), null);
+    // Header laid out with the utility classes of the web client.
+    assert.ok(page.querySelector('.genresSectionView-header.flex.flex-wrap-wrap.align-items-center.justify-content-space-between.padded-left.padded-right.padded-top'));
 });
 
 test('movies and series are listed in two sections made of the components of the web client', async () => {
@@ -189,6 +194,7 @@ test('a genre without series or without movies', async () => {
     let p = createPage({ response: Object.assign({}, ITEMS, { Series: [] }) });
     await wait(20);
     assert.equal(p.document.querySelector('.genresSectionView-series .genresSectionView-empty').textContent, 'Aucune série de ce genre.');
+    assert.ok(p.document.querySelector('.genresSectionView-series .genresSectionView-empty').classList.contains('fieldDescription'));
     assert.equal(p.document.querySelectorAll('.genresSectionView-series .card').length, 0);
 
     p = createPage({ response: Object.assign({}, ITEMS, { IncludeMovies: false, Movies: [] }) });
@@ -224,18 +230,17 @@ test('unknown genre, missing id and errors show the message of the web client', 
 test('the page is filled as soon as the web client renders it, without waiting', async () => {
     const { document, window, api } = createPage({ body: '<div id="reactRoot"></div>', hash: '#/home' });
     await wait(20);
-    assert.ok(!document.documentElement.classList.contains('genresSectionRoute'));
     assert.equal(api.calls.length, 0);
 
-    // Navigation: the class that hides the "page not found" content is set at once, before the page is rendered.
     window.location.hash = '#/genressection?genre=science-fiction';
     await wait(5);
-    assert.ok(document.documentElement.classList.contains('genresSectionRoute'));
 
-    // The router renders the page: it is filled in the same task (mutation observer), so the browser never paints it empty.
+    // The router renders the page: it is filled and its "page not found" content hidden in the same task (mutation
+    // observer), so the browser never paints that content.
     document.getElementById('reactRoot').innerHTML = FALLBACK_PAGE;
     await Promise.resolve();
     assert.ok(document.querySelector('#fallbackPage > .genresSectionView'));
+    assert.ok(document.querySelector('#fallbackPage > .padded-left').classList.contains('hide'));
     await wait(20);
     assert.equal(document.querySelectorAll('.genresSectionView .card').length, 4);
     assert.equal(api.calls.length, 1);
@@ -247,10 +252,8 @@ test('the page is filled as soon as the web client renders it, without waiting',
     assert.equal(api.calls.length, 1);
     assert.equal(document.querySelectorAll('.genresSectionView').length, 1);
 
-    // Leaving the route.
-    window.location.hash = '#/home';
-    await wait(5);
-    assert.ok(!document.documentElement.classList.contains('genresSectionRoute'));
+    // The content added later by the web client is hidden too.
+    assert.ok(document.querySelector('#fallbackPage > div:last-child').classList.contains('hide'));
 });
 
 test('another genre in the same page replaces the previous one, and a late answer is ignored', async () => {
@@ -329,6 +332,8 @@ test('the genre is removed from the page when the web client shows another unkno
     assert.equal(page.querySelector('.genresSectionView'), null);
     assert.ok(!page.classList.contains('genresSectionPage'));
     assert.ok(!page.classList.contains('noSecondaryNavPage'));
+    // Its own content is shown again.
+    assert.ok(!page.querySelector(':scope > .padded-left').classList.contains('hide'));
 });
 
 test('TV layout: the cards are focusable buttons that the web client highlights, the first one gets the focus', async () => {

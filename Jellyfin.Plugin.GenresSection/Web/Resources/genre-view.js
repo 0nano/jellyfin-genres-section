@@ -7,6 +7,7 @@
  * content with the genre, built with the markup and the classes of the web client: "verticalSection" sections with
  * "sectionTitle" titles, like the home page, and "itemsContainer vertical-wrap" grids of "card portraitCard" cards,
  * like the Movies and Shows libraries. The movies and the series are listed in two separate sections.
+ * No style of the plugin: only the classes of the web client (cards, sections, "flex", "padded-*", "hide"...).
  */
 (function (window, document) {
     'use strict';
@@ -16,7 +17,7 @@
     }
 
     var ROUTE = /^#!?\/genressection\/?(?:\?(.*))?$/i;
-    var ROUTE_CLASS = 'genresSectionRoute';
+    var HIDDEN_ATTRIBUTE = 'data-genres-section-hidden';
     var PAGE_CLASS = 'genresSectionPage';
     var VIEW_CLASS = 'genresSectionView';
     var SORT_STORAGE_KEY = 'genresSection.sort';
@@ -344,7 +345,7 @@
         var view = element('div', VIEW_CLASS + ' padded-bottom-page');
         view.setAttribute('data-genre-id', genreId);
 
-        var header = element('div', VIEW_CLASS + '-header padded-left padded-right');
+        var header = element('div', VIEW_CLASS + '-header flex flex-wrap-wrap align-items-center justify-content-space-between padded-left padded-right padded-top');
         header.appendChild(element('h1', VIEW_CLASS + '-title'));
         var toolbar = element('div', VIEW_CLASS + '-toolbar hide');
         var options = SORTS.map(function (sort) {
@@ -378,7 +379,7 @@
         var container = section.querySelector('.itemsContainer');
         container.innerHTML = '';
         if (!items.length) {
-            container.appendChild(element('p', VIEW_CLASS + '-empty', emptyText));
+            container.appendChild(element('p', VIEW_CLASS + '-empty fieldDescription', emptyText));
             return;
         }
         var fragment = document.createDocumentFragment();
@@ -489,6 +490,20 @@
     }
 
     /**
+     * Hides the "page not found" content of the page with the "hide" class of the web client. Run by the mutation
+     * observer as soon as the web client renders the page, before it is painted.
+     */
+    function hideFallbackContent(page) {
+        for (var i = 0; i < page.children.length; i++) {
+            var child = page.children[i];
+            if (!child.classList.contains(VIEW_CLASS) && !child.hasAttribute(HIDDEN_ATTRIBUTE)) {
+                child.classList.add('hide');
+                child.setAttribute(HIDDEN_ATTRIBUTE, 'true');
+            }
+        }
+    }
+
+    /**
      * Shows the genre of the current route in the page of the web client. Synchronous, so that the "page not found"
      * text is never painted; does nothing when the page already shows that genre.
      */
@@ -542,6 +557,11 @@
      */
     function clean(page) {
         page.classList.remove(PAGE_CLASS, 'noSecondaryNavPage');
+        var hidden = page.querySelectorAll(':scope > [' + HIDDEN_ATTRIBUTE + ']');
+        for (var i = 0; i < hidden.length; i++) {
+            hidden[i].classList.remove('hide');
+            hidden[i].removeAttribute(HIDDEN_ATTRIBUTE);
+        }
         var view = page.querySelector('.' + VIEW_CLASS);
         if (view) {
             view.parentNode.removeChild(view);
@@ -563,13 +583,25 @@
     }
 
     /**
+     * Hides the "page not found" content of the page with the "hide" class of the web client. Run by the mutation
+     * observer as soon as the web client renders the page, before it is painted.
+     */
+    function hideFallbackContent(page) {
+        for (var i = 0; i < page.children.length; i++) {
+            var child = page.children[i];
+            if (!child.classList.contains(VIEW_CLASS) && !child.hasAttribute(HIDDEN_ATTRIBUTE)) {
+                child.classList.add('hide');
+                child.setAttribute(HIDDEN_ATTRIBUTE, 'true');
+            }
+        }
+    }
+
+    /**
      * Shows the genre of the current route in the page of the web client. Synchronous, so that the "page not found"
      * text is never painted; does nothing when the page already shows that genre.
      */
     function ensure() {
         var genreId = getGenreId(window.location.hash);
-        // Hides the content of the "page not found" page from the start of the navigation (genres-section.css).
-        document.documentElement.classList.toggle(ROUTE_CLASS, genreId !== null);
         if (genreId === null) {
             if (document.querySelector('#fallbackPage.' + PAGE_CLASS)) {
                 scheduleClean();
@@ -577,8 +609,12 @@
             return null;
         }
         var page = findPage();
+        if (!page) {
+            return null;
+        }
+        hideFallbackContent(page);
         var api = getApiClient();
-        if (!page || !api) {
+        if (!api) {
             return null;
         }
         // "noSecondaryNavPage": a page without tabs, like the native pages without tabs (search, settings...). Without
