@@ -9,6 +9,14 @@
     "imageUrl": "",
     "versions": [
       {
+        "version": "1.5.1.0",
+        "changelog": "## What's Changed\n* Write the genre name like the library names on the \"My media\" cards by @0nano in https://github.com/0nano/jellyfin-genres-section/pull/10\n\n\n**Full Changelog**: https://github.com/0nano/jellyfin-genres-section/compare/v1.5.0...v1.5.1",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/0nano/jellyfin-genres-section/releases/download/v1.5.1/genres-section_1.5.1.0.zip",
+        "checksum": "ea2fd64fe5516c65aa3f7d4320a2758f",
+        "timestamp": "2026-12-27T12:12:32Z"
+      },
+      {
         "version": "1.5.0.0",
         "changelog": "## What's Changed\n* Use only the classes of jellyfin-web, align the section title spacing by @0nano in https://github.com/0nano/jellyfin-genres-section/pull/9\n\n\n**Full Changelog**: https://github.com/0nano/jellyfin-genres-section/compare/v1.4.2...v1.5.0",
         "targetAbi": "12.0.0.0",
