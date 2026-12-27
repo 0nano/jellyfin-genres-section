@@ -111,7 +111,8 @@ test('movies and series are listed in two sections made of the components of the
     assert.equal(sections.length, 2);
     for (const section of sections) {
         assert.ok(!section.classList.contains('hide'));
-        assert.ok(section.querySelector('.sectionTitleContainer.sectionTitleContainer-cards.padded-left > h2.sectionTitle.sectionTitle-cards'));
+        assert.ok(section.querySelector(':scope > .sectionTitleContainer.sectionTitleContainer-cards.padded-left:first-child > a.sectionTitleTextButton > h2.sectionTitle.sectionTitle-cards'));
+        assert.equal(section.querySelector('.sectionTitleTextButton').hasAttribute('href'), false);
         const container = section.querySelector('.itemsContainer');
         assert.equal(container.getAttribute('is'), 'emby-itemscontainer');
         assert.ok(container.classList.contains('vertical-wrap'));

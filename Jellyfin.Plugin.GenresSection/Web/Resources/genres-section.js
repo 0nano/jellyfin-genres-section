@@ -340,73 +340,22 @@
      * menu and the multi-selection of the items container are disabled. Without the custom elements, the CSS falls
      * back on a native horizontal scroll.
      */
-    /**
-     * How the home page titles its sections without a "more" link, so that the title of the section has the same
-     * markup, hence the same spacing:
-     * - "plain": the web client ("My media", "Continue watching"...), an "h2.sectionTitle.padded-left" in the section;
-     * - "container": Home Screen Sections, an "h2.sectionTitle" in a "div.sectionTitleContainer.padded-left".
-     * Read from the other sections of the page; "plain" when none tells.
-     */
-    function getTitleStyle(container) {
-        for (var i = 0; i < container.children.length; i++) {
-            var child = container.children[i];
-            if (!isRealSection(child)) {
-                continue;
-            }
-            var titles = child.querySelectorAll('.sectionTitle');
-            for (var j = 0; j < titles.length; j++) {
-                var title = titles[j];
-                if (title.closest('a, button')) {
-                    continue;
-                }
-                if (title.parentNode === child) {
-                    return 'plain';
-                }
-                if (title.parentNode.classList.contains('sectionTitleContainer')) {
-                    return 'container';
-                }
-            }
-        }
-        return 'plain';
-    }
-
-    /**
-     * Gives the title of the section the markup of the given style (see getTitleStyle). Changes the title only, in
-     * place: the scroller is kept.
-     */
-    function applyTitleStyle(section, style) {
-        if (section.getAttribute('data-title-style') === style) {
-            return;
-        }
-        var title = section.querySelector('.sectionTitle') || section.querySelector('h2');
-        var holder = title.parentNode === section ? null : title.parentNode;
-        if (style === 'container') {
-            title.className = 'sectionTitle sectionTitle-cards';
-            if (!holder) {
-                holder = document.createElement('div');
-                holder.className = 'sectionTitleContainer sectionTitleContainer-cards padded-left';
-                section.insertBefore(holder, title);
-                holder.appendChild(title);
-            }
-        } else {
-            title.className = 'sectionTitle sectionTitle-cards padded-left';
-            if (holder) {
-                section.insertBefore(title, holder);
-                section.removeChild(holder);
-            }
-        }
-        section.setAttribute('data-title-style', style);
-    }
-
-    function renderSection(api, data, titleStyle) {
+    function renderSection(api, data) {
         var section = document.createElement('div');
         section.className = 'verticalSection ' + SECTION_CLASS;
         section.setAttribute('data-genres-section', 'true');
 
+        // Title markup of the home sections of the web client (title in a "sectionTitleTextButton"): same spacing.
+        var titleContainer = document.createElement('div');
+        titleContainer.className = 'sectionTitleContainer sectionTitleContainer-cards padded-left';
+        var titleButton = document.createElement('a');
+        titleButton.className = 'sectionTitleTextButton';
         var title = document.createElement('h2');
+        title.className = 'sectionTitle sectionTitle-cards';
         title.textContent = data.Title;
-        section.appendChild(title);
-        applyTitleStyle(section, titleStyle);
+        titleButton.appendChild(title);
+        titleContainer.appendChild(titleButton);
+        section.appendChild(titleContainer);
 
         var holder = document.createElement('div');
         holder.innerHTML = '<div is="emby-scroller" class="padded-top-focusscale padded-bottom-focusscale"'
@@ -507,13 +456,11 @@
             if (!section) {
                 // Only one section in the document.
                 removeSections(document);
-                section = renderSection(api, data, getTitleStyle(current));
+                section = renderSection(api, data);
                 section.setAttribute('data-user-id', userId);
                 section.setAttribute('data-version', String(data.__version));
                 section.setAttribute('data-layout-tv', String(isTvLayout()));
             }
-            // The other sections may be rendered or re-rendered after this one (Home Screen Sections).
-            applyTitleStyle(section, getTitleStyle(current));
             placeSection(current, section, data.Position);
             ensureItemsContainerApi(section);
             return true;
@@ -598,7 +545,6 @@
         findHomeContainer: findHomeContainer,
         placeSection: placeSection,
         renderSection: renderSection,
-        getTitleStyle: getTitleStyle,
         ensureSection: ensureSection,
         formatCounts: formatCounts,
         getGenrePageUrl: getGenrePageUrl,

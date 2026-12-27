@@ -20,42 +20,19 @@ test('inserts the section at the configured position of the standard home page',
     assert.equal(document.querySelector('#favoritesTab .genresSectionPlugin'), null);
 });
 
-test('the title of the section has the markup of the titles of the home page, hence the same spacing', async () => {
-    // Web client: "h2.sectionTitle.padded-left" directly in the section, like "My media".
-    let home = createHome();
-    await settle();
-    let section = home.document.querySelector('.genresSectionPlugin');
-    assert.ok(section.querySelector(':scope > h2.sectionTitle.sectionTitle-cards.padded-left:first-child'));
-    assert.equal(section.querySelector('.sectionTitleContainer'), null);
-
-    // Home Screen Sections: the title in a "sectionTitleContainer", like its sections.
-    home = createHome({ body: HSS_HOME });
-    await settle();
-    section = home.document.querySelector('.genresSectionPlugin');
-    const title = section.querySelector(':scope > .sectionTitleContainer.sectionTitleContainer-cards.padded-left:first-child > h2.sectionTitle.sectionTitle-cards');
-    assert.ok(title);
-    assert.ok(!title.classList.contains('padded-left'));
-    assert.equal(title.textContent, 'Genres');
-
-    // The titles of the other sections change (sections rendered again): only the title follows, the cards are kept.
-    const scroller = section.querySelector('div[is="emby-scroller"]');
-    for (const holder of home.document.querySelectorAll('.sections > :not(.genresSectionPlugin) .sectionTitleContainer')) {
-        const h2 = holder.firstElementChild;
-        h2.classList.add('padded-left');
-        holder.parentNode.replaceChild(h2, holder);
+test('the title of the section has the markup of the titles of the home sections, hence the same spacing', async () => {
+    for (const body of [undefined, HSS_HOME]) {
+        const home = createHome({ body });
+        await settle();
+        const section = home.document.querySelector('.genresSectionPlugin');
+        const container = section.querySelector(':scope > .sectionTitleContainer.sectionTitleContainer-cards.padded-left:first-child');
+        assert.ok(container);
+        const title = container.querySelector(':scope > a.sectionTitleTextButton > h2.sectionTitle.sectionTitle-cards');
+        assert.ok(title);
+        assert.equal(title.textContent, 'Genres');
+        // Not a link to anywhere.
+        assert.equal(container.querySelector('a').hasAttribute('href'), false);
     }
-    await settle();
-    assert.equal(home.document.querySelector('.genresSectionPlugin'), section);
-    assert.equal(section.querySelector('div[is="emby-scroller"]'), scroller);
-    assert.ok(section.querySelector(':scope > h2.sectionTitle.sectionTitle-cards.padded-left:first-child'));
-    assert.equal(section.querySelector('.sectionTitleContainer'), null);
-    // A title inside a "more" link (recently added) does not tell: only the titles without link are compared.
-    const sections = home.document.querySelector('.sections');
-    const linked = home.document.createElement('div');
-    linked.className = 'verticalSection';
-    linked.innerHTML = '<div class="sectionTitleContainer padded-left"><a is="emby-linkbutton" class="sectionTitleTextButton"><h2 class="sectionTitle sectionTitle-cards">Latest</h2></a></div>';
-    sections.insertBefore(linked, sections.firstChild);
-    assert.equal(home.window.GenresSectionPlugin.getTitleStyle(sections), 'plain');
 });
 
 test('renders one card per genre with the card markup of the web client', async () => {

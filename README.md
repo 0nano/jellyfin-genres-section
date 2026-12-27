@@ -11,9 +11,10 @@ L'extension est construite sur le [modèle officiel d'extension Jellyfin](https:
 
 ## Fonctionnalités
 
-- Section de cartes de genres sur l'accueil, à une position configurable parmi les sections existantes. Son titre a le
-  même balisage que les titres de l'accueil, donc les mêmes espacements : `h2.sectionTitle.padded-left` comme « Mes
-  médias » sur l'accueil de Jellyfin, ou dans un `sectionTitleContainer` comme les sections de Home Screen Sections.
+- Section de cartes de genres sur l'accueil, à une position configurable parmi les sections existantes. Son titre, comme
+  ceux des sections « Films » et « Séries » de la page de genre, a le balisage des titres des sections de l'accueil
+  (`div.sectionTitleContainer.sectionTitleContainer-cards.padded-left > a.sectionTitleTextButton > h2.sectionTitle`) :
+  mêmes espacements que « Films, ajouts récents », avec ou sans Home Screen Sections.
 - L'accueil et la page de genre sont construits avec les classes CSS compilées par jellyfin-web (cartes, sections,
   `cardDefaultText`, `coveredImage-contain`, `flex`, `padded-*`, `hide`…) : les thèmes s'y appliquent comme aux pages
   de Jellyfin. La seule feuille de style de l'extension ne vise que le nom du genre écrit sur les cartes : sa taille
@@ -203,7 +204,7 @@ Les tests de bout en bout compilent File Transformation et Home Screen Sections 
 (ou depuis `FT_SOURCE` / `HSS_SOURCE`). Ils vérifient l'injection unique du script, l'analyse des genres, la séparation
 films/séries, l'affichage et la position de la section, la page de genre (dans le client web, mises en page moderne et
 legacy, cartes de la taille de celles de la bibliothèque Films sur ordinateur et téléphone, tri, retour, ancienne
-adresse, thème ElegantFin), les espacements du titre de la section (identiques à « Mes médias », avec ou sans Home Screen Sections), le style du nom des
+adresse, thème ElegantFin), les espacements du titre de la section (sur l'accueil et la page de genre, identiques aux sections de l'accueil), le style du nom des
 genres (identique au texte des cartes « Mes médias »), l'usage des seules classes de jellyfin-web, l'édition et la sauvegarde
 des paramètres depuis la page de configuration, et la persistance après redémarrage. Variables utiles :
 `JELLYFIN_IMAGE` (défaut `jellyfin/jellyfin:12.4`), `PORT` (défaut `8096`), `KEEP=1` pour garder le serveur démarré.
