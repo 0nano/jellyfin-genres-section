@@ -64,7 +64,7 @@ test('renders one card per genre with the card markup of the web client', async 
 
     const cards = Array.from(document.querySelectorAll('.genresSection-card'));
     assert.deepEqual(cards.map((c) => c.getAttribute('data-genre-id')), ['action', 'horreur', 'science-fiction']);
-    assert.deepEqual(cards.map((c) => c.querySelector('.innerCardFooter .cardText').textContent), ['Action', 'Horreur', 'Science-Fiction']);
+    assert.deepEqual(cards.map((c) => c.querySelector('.cardImageContainer > .cardDefaultText').textContent), ['Action', 'Horreur', 'Science-Fiction']);
 
     // Same structure and classes as the 16:9 cards of the web client (cardBuilder): same size as the other sections.
     for (const card of cards) {
@@ -73,7 +73,7 @@ test('renders one card per genre with the card markup of the web client', async 
         assert.ok(card.querySelector(':scope > .cardBox > .cardScalable > a.cardImageContainer.coveredImage.coveredImage-contain.cardContent'));
         // No text under the image (neither the name nor the counts), and no icon: only the name, on the image.
         assert.equal(card.querySelectorAll(':scope > .cardBox > .cardText, :scope > .cardBox > .cardFooter').length, 0);
-        assert.equal(card.querySelector('.cardText-secondary, .cardImageIcon, .cardDefaultText'), null);
+        assert.equal(card.querySelector('.cardText-secondary, .cardImageIcon, .innerCardFooter'), null);
         assert.equal(card.querySelector('.cardPadder').childNodes.length, 0);
         assert.equal(card.querySelectorAll('.cardText').length, 1);
     }
@@ -98,7 +98,7 @@ test('renders one card per genre with the card markup of the web client', async 
     assert.equal(link(cards[1]).style.backgroundImage, '');
     // Only the footer of the web client inside the image, with or without image.
     for (const card of cards) {
-        assert.deepEqual(Array.from(link(card).children).map((e) => e.className), ['innerCardFooter fullInnerCardFooter']);
+        assert.deepEqual(Array.from(link(card).children).map((e) => e.className), ['cardText cardDefaultText']);
     }
     // The genre page is a route of the web client, like the links of its own cards.
     assert.equal(link(cards[0]).getAttribute('href'), '#/genressection?genre=action');
@@ -107,37 +107,46 @@ test('renders one card per genre with the card markup of the web client', async 
     assert.equal(link(cards[0]).getAttribute('aria-label'), 'Action (12 films · 1 série)');
 });
 
-test('the name of the genre is written on the image, in the footer of the web client, with or without image', async () => {
+test('the name of the genre is written in large on the image, like on the "My media" cards, with or without image', async () => {
     const { document } = createHome();
     await settle();
 
     for (const card of document.querySelectorAll('.genresSection-card')) {
         const link = card.querySelector('.cardImageContainer');
-        // The footer the web client draws over images (dark band): readable on any image. Not "cardDefaultText",
-        // which themes restyle as the placeholder of a missing image (ElegantFin draws a "?").
-        const title = link.querySelector(':scope > .innerCardFooter.fullInnerCardFooter > .cardText.cardTextCentered.cardText-first > bdi');
+        // The "cardDefaultText" of the web client (2em, bold, centered in the image container).
+        const title = link.querySelector(':scope > .cardText.cardDefaultText > bdi');
         assert.ok(title, card.getAttribute('data-genre-id'));
         assert.equal(title.textContent.length > 0, true);
         assert.equal(link.textContent, title.textContent);
-        assert.equal(link.querySelector('.cardDefaultText'), null);
         // The default background of the web client is always there: it shows when the image is missing or fails.
         assert.match(link.className, /\bdefaultCardBackground defaultCardBackground[1-5]\b/);
     }
 });
 
-test('the plugin has no style of its own: only the classes of the web client', async () => {
+test('the style sheet only keeps the name readable and protects it from the themes', async () => {
     const { document } = createHome();
     await settle();
-    assert.throws(() => readResource('genres-section.css'), /ENOENT/);
+    const css = readResource('genres-section.css');
+    // Every rule targets the native "cardDefaultText" of the cards of the section (or its container).
+    const selectors = Array.from(css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}@]+)\{/g)).map((m) => m[1].trim()).filter((sel) => !sel.startsWith('supports'));
+    assert.ok(selectors.length > 0);
+    for (const selector of selectors) {
+        for (const part of selector.split(',')) {
+            assert.match(part.trim(), /^\.genresSectionPlugin \.genresSection-card \.cardImageContainer( > \.cardDefaultText(::before|::after)?)?$/, part);
+        }
+    }
+    // Themes such as ElegantFin hide the text of "cardDefaultText" and draw a "?": both are overridden.
+    assert.match(css, /color: #fff !important/);
+    assert.match(css, /content: none !important/);
     assert.throws(() => readResource('genre-view.css'), /ENOENT/);
-    // The script sets no style but the image of the cards (like the web client).
+    // The script sets no style but the image of the cards (like the web client), under the black veil of the images
+    // that the server draws for the libraries.
     for (const el of document.querySelectorAll('.genresSectionPlugin, .genresSectionPlugin *')) {
         const style = el.getAttribute('style');
         if (style) {
-            assert.match(style, /^background-image: url\("[^"]+"\);$/, el.className);
+            assert.match(style, /^background-image: linear-gradient\(rgba\(0, 0, 0, 0\.47\), rgba\(0, 0, 0, 0\.47\)\), url\("[^"]+"\);$/, el.className);
         }
     }
-    assert.equal(document.querySelector('style, link[rel=stylesheet]'), null);
 });
 
 test('uses English texts for an English web client', async () => {
@@ -422,7 +431,7 @@ test('TV layout: the cards are focusable buttons that the web client highlights'
     }
     assert.equal(card.querySelectorAll('a, button').length, 0);
     assert.equal(card.getAttribute('aria-label'), 'Horreur (1 film)');
-    assert.equal(card.querySelector('.innerCardFooter .cardText').textContent, 'Horreur');
+    assert.equal(card.querySelector('.cardImageContainer > .cardDefaultText').textContent, 'Horreur');
     card.focus();
     assert.equal(document.activeElement, card);
     card.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));

@@ -243,12 +243,12 @@
     }
 
     /**
-     * Builds a card with the markup and classes of the cards of the web client (cardBuilder), and only those: no style
-     * of the plugin. "overflowBackdropCard" cards have the size of the other 16:9 cards of the home page (My media,
-     * Continue watching...), whatever the screen size, and get the same hover and focus effects.
+     * Builds a card with the markup and classes of the cards of the web client (cardBuilder): "overflowBackdropCard"
+     * cards have the size of the other 16:9 cards of the home page (My media, Continue watching...), whatever the
+     * screen size, and get the same hover and focus effects.
      *
-     * The name of the genre is written on the image, in the footer the web client draws over images
-     * ("innerCardFooter"): it stays when the image is missing or fails to load, on the default card background.
+     * The name of the genre is written in large in the middle of the image ("cardDefaultText" of the web client): it
+     * stays when the image is missing or fails to load, on the default card background.
      */
     function createCard(api, card) {
         var tv = isTvLayout();
@@ -294,19 +294,19 @@
             link.setAttribute('aria-label', label);
         }
         if (url) {
-            link.style.backgroundImage = 'url("' + url.replace(/"/g, '%22') + '")';
+            // Like the images that the server draws for the libraries ("My media" cards, StripCollageBuilder of
+            // Jellyfin): the picture under a black veil (alpha 0x78), the name written over it.
+            link.style.backgroundImage = 'linear-gradient(rgba(0, 0, 0, 0.47), rgba(0, 0, 0, 0.47)), url("' + url.replace(/"/g, '%22') + '")';
         }
-        // The name of the genre in the footer drawn on the image by the web client ("innerCardFooter", as on its cards
-        // with an overlay text): readable on any image, and shown even when the image is missing or fails to load.
-        var footer = document.createElement('div');
-        footer.className = 'innerCardFooter fullInnerCardFooter';
+        // The name of the genre written in large in the middle of the image, like the name of the libraries on the
+        // "My media" cards, with the "cardDefaultText" of the web client (bold, centered). Part of the page: shown even
+        // when the image is missing or fails to load.
         var title = document.createElement('div');
-        title.className = 'cardText cardTextCentered cardText-first';
+        title.className = 'cardText cardDefaultText';
         var titleBdi = document.createElement('bdi');
         titleBdi.textContent = card.Name;
         title.appendChild(titleBdi);
-        footer.appendChild(title);
-        link.appendChild(footer);
+        link.appendChild(title);
         scalable.appendChild(link);
 
         if (tv) {

@@ -80,6 +80,7 @@ public class PluginTests
 
     [Theory]
     [InlineData("genres-section.js")]
+    [InlineData("genres-section.css")]
     [InlineData("genre-view.js")]
     public void WebResources_AreEmbedded(string name)
     {
@@ -102,10 +103,11 @@ public class PluginTests
             script.Content!.IndexOf("GenresSectionPlugin", StringComparison.Ordinal) < script.Content.IndexOf("GenresSectionGenreView", StringComparison.Ordinal),
             "The home section script comes first.");
 
-        // No style sheet: the plugin only uses the classes of the web client.
-        Assert.Null(GenresSectionController.ReadResource("genres-section.css"));
-        Assert.Null(GenresSectionController.ReadResource("genre-view.css"));
-        Assert.Null(typeof(GenresSectionController).GetMethod("GetClientStyle"));
+        var style = Assert.IsType<ContentResult>(controller.GetClientStyle());
+        Assert.StartsWith("text/css", style.ContentType, StringComparison.Ordinal);
+        Assert.Contains(".genresSectionPlugin", style.Content, StringComparison.Ordinal);
+        // The genre page has no style of its own: only the classes of the web client.
+        Assert.DoesNotContain(".genresSectionView", style.Content, StringComparison.Ordinal);
     }
 
     [Theory]
