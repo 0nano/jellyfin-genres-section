@@ -130,7 +130,7 @@ test('the genre items separate movies and series', async () => {
 test('home page: the section is shown with its cards', async () => {
     const { page, errors } = await openHome();
     try {
-        const titles = await page.$$eval('#indexPage:not(.hide) .genresSection-card .innerCardFooter .cardText', (els) => els.map((e) => e.textContent));
+        const titles = await page.$$eval('#indexPage:not(.hide) .genresSection-card .cardImageContainer > .cardDefaultText', (els) => els.map((e) => e.textContent));
         assert.ok(titles.includes('Horreur'));
         assert.ok(titles.includes('Science-Fiction'));
         assert.ok(!titles.includes('Aventure'));
@@ -184,17 +184,15 @@ test('home page: the section is shown with its cards', async () => {
     }
 });
 
-/** Reads, in the page, how the name written on the image of each genre card is rendered. */
+/** Reads, in the page, how the title written on the image of each genre card is rendered. */
 function readCardTitles(page) {
     return page.evaluate(() => Array.from(document.querySelectorAll('#indexPage:not(.hide) .genresSectionPlugin .genresSection-card')).map((card) => {
         const link = card.querySelector('.cardImageContainer');
-        const footer = link.querySelector(':scope > .innerCardFooter');
-        const title = footer.querySelector('.cardText');
+        const title = link.querySelector(':scope > .cardDefaultText');
         const style = getComputedStyle(title);
         const box = title.getBoundingClientRect();
-        const band = footer.getBoundingClientRect();
         const image = link.getBoundingClientRect();
-        // The element really drawn at the center of the name: the text is not hidden by anything.
+        // The element really drawn at the center of the title: the text is not hidden by anything.
         const x = box.left + box.width / 2;
         const y = box.top + box.height / 2;
         const inViewport = x >= 0 && y >= 0 && x < window.innerWidth && y < window.innerHeight;
@@ -202,23 +200,26 @@ function readCardTitles(page) {
         return {
             id: card.getAttribute('data-genre-id'),
             text: title.textContent,
-            // Everything written in the card, as displayed: only the name.
+            // Everything written in the card, as displayed: only the title.
             cardText: card.innerText.trim(),
-            textBelow: card.querySelectorAll(':scope > .cardBox > .cardText, :scope > .cardBox > .cardFooter').length,
-            icons: card.querySelectorAll('.cardImageIcon, .cardDefaultText').length,
-            // Styles of the web client: its footer drawn over images, a dark band at the bottom, the full width.
-            bandBackground: getComputedStyle(footer).backgroundColor,
-            bandAtBottom: Math.abs(band.bottom - image.bottom) < 1.5,
-            bandFullWidth: Math.abs(band.left - image.left) < 1.5 && Math.abs(band.right - image.right) < 1.5,
-            textAlign: style.textAlign,
+            textBelow: card.querySelectorAll(':scope > .cardBox > .cardText').length,
+            icons: card.querySelectorAll('.cardImageIcon').length,
+            secondary: card.querySelectorAll('.cardText-secondary').length,
+            fontSize: parseFloat(style.fontSize),
+            // Size of the normal text of the page.
+            baseFontSize: parseFloat(getComputedStyle(document.body).fontSize),
+            fontWeight: style.fontWeight,
             color: style.color,
+            textAlign: style.textAlign,
             visible: box.width > 0 && box.height > 0 && style.visibility === 'visible' && style.display !== 'none',
             inside: box.left >= image.left - 1 && box.right <= image.right + 1 && box.top >= image.top - 1 && box.bottom <= image.bottom + 1,
+            centered: Math.abs((box.left + box.right) / 2 - (image.left + image.right) / 2) < 3
+                && Math.abs((box.top + box.bottom) / 2 - (image.top + image.bottom) / 2) < 3,
             // Only checked for the cards in the viewport (the others are scrolled out of view).
             onTop: inViewport ? (hit === title || title.contains(hit)) : null,
             background: getComputedStyle(link).backgroundColor,
             backgroundSize: getComputedStyle(link).backgroundSize,
-            hasImage: getComputedStyle(link).backgroundImage !== 'none'
+            hasImage: /url\(/.test(getComputedStyle(link).backgroundImage)
         };
     }));
 }
@@ -231,22 +232,23 @@ function assertCardTitles(cards, expectImages) {
         assert.equal(card.cardText, card.text, label);
         assert.equal(card.textBelow, 0, label);
         assert.equal(card.icons, 0, label);
-        assert.equal(card.bandBackground, 'rgba(0, 0, 0, 0.7)', label);
-        assert.ok(card.bandAtBottom && card.bandFullWidth, label);
+        assert.equal(card.secondary, 0, label);
+        assert.ok(card.fontSize >= card.baseFontSize * 1.3, label);
+        assert.ok(Number(card.fontWeight) >= 700, label);
+        assert.equal(card.color, 'rgb(255, 255, 255)', label);
         assert.equal(card.textAlign, 'center', label);
-        assert.notEqual(card.color, 'rgba(0, 0, 0, 0)', label);
-        assert.ok(card.visible && card.inside && card.onTop !== false, label);
-        // "coveredImage coveredImage-contain" of the web client: the image is shown whole.
-        assert.equal(card.backgroundSize, 'contain', label);
+        assert.ok(card.visible && card.inside && card.centered && card.onTop !== false, label);
         // Default background of the web client under the image (and alone without image).
         assert.notEqual(card.background, 'rgba(0, 0, 0, 0)', label);
+        // "coveredImage coveredImage-contain" of the web client: the image is shown whole.
+        assert.match(card.backgroundSize, /^contain(, contain)*$/, label);
         if (expectImages) {
             assert.ok(card.hasImage, label);
         }
     }
 }
 
-test('home page: the genre name is written on the image of each card, in the footer of the web client', async () => {
+test('home page: the genre name is written in large on the image of each card, like on the "My media" cards', async () => {
     const { page, errors } = await openHome();
     try {
         await page.waitForFunction(() => document.querySelectorAll('.genresSectionPlugin .cardImageContainer').length > 0);
@@ -257,6 +259,46 @@ test('home page: the genre name is written on the image of each card, in the foo
         assert.deepEqual(errors, []);
     } finally {
         await page.close();
+    }
+});
+
+test('home page: the genre name has the proportions of the library names on the "My media" cards', async () => {
+    // The server draws the name of the libraries on their images (StripCollageBuilder of Jellyfin): a 960x540 image
+    // under a black veil (alpha 0x78), the name in white, bold, 112 px, in the middle.
+    for (const viewport of [{ width: 1400, height: 1000 }, { width: 390, height: 844 }]) {
+        const { page } = await openHome({ viewport });
+        try {
+            const cards = await page.evaluate(() => Array.from(document.querySelectorAll('#indexPage:not(.hide) .genresSectionPlugin .genresSection-card')).map((card) => {
+                const link = card.querySelector('.cardImageContainer');
+                const title = link.querySelector(':scope > .cardDefaultText');
+                const style = getComputedStyle(title);
+                return {
+                    width: link.getBoundingClientRect().width,
+                    fontSize: parseFloat(style.fontSize),
+                    fontWeight: style.fontWeight,
+                    color: style.color,
+                    veil: getComputedStyle(link).backgroundImage
+                };
+            }));
+            assert.ok(cards.length >= 5);
+            for (const card of cards) {
+                const label = JSON.stringify(card);
+                assert.ok(Math.abs(card.fontSize - card.width * 112 / 960) < 0.5, label);
+                assert.equal(card.fontWeight, '700', label);
+                assert.equal(card.color, 'rgb(255, 255, 255)', label);
+                assert.match(card.veil, /^linear-gradient\(rgba\(0, 0, 0, 0\.47\), rgba\(0, 0, 0, 0\.47\)\), url\(/, label);
+            }
+            // Same card size as the "My media" cards, so the same text size as the names drawn on them.
+            const sizes = await page.evaluate(() => {
+                const width = (el) => Math.round(el.querySelector('.cardImageContainer').getBoundingClientRect().width);
+                const native = Array.from(document.querySelectorAll('#indexPage:not(.hide) .card.overflowBackdropCard')).find((c) => !c.closest('.genresSectionPlugin'));
+                return { native: width(native), ours: width(document.querySelector('#indexPage:not(.hide) .genresSectionPlugin .card')) };
+            });
+            assert.equal(sizes.ours, sizes.native);
+            await page.locator('#indexPage:not(.hide) #homeTab .sections').screenshot({ path: path.join(OUTPUT, 'home-my-media-' + viewport.width + '.png') });
+        } finally {
+            await page.close();
+        }
     }
 });
 
@@ -276,7 +318,9 @@ test('home page: the genre name fits the small cards of a phone', async () => {
     try {
         const cards = await readCardTitles(page);
         for (const card of cards) {
-            assert.ok(card.visible && card.inside && card.bandAtBottom && card.bandFullWidth, JSON.stringify(card));
+            assert.ok(card.visible && card.inside && card.centered, JSON.stringify(card));
+            // Smaller than on a large screen, still clearly larger than the text under the card.
+            assert.ok(card.fontSize >= card.baseFontSize * 1.3, JSON.stringify(card));
         }
         await page.screenshot({ path: path.join(OUTPUT, 'home-phone.png') });
     } finally {
@@ -311,7 +355,7 @@ test('home page: with the ElegantFin theme, the cards show only their title (no 
                     }
                 }
             }
-            const title = card.querySelector('.innerCardFooter .cardText');
+            const title = card.querySelector('.cardImageContainer > .cardDefaultText');
             return { text: card.innerText.trim(), title: title.textContent, color: getComputedStyle(title).color, generated };
         }));
         assert.ok(cards.length >= 5);
@@ -377,7 +421,8 @@ test('home page: an image that is not 16:9 is shown whole, not cropped nor zoome
         // The image is the 4:3 backdrop, shown whole by the "coveredImage coveredImage-contain" classes of the web client.
         const layout = await page.evaluate(async (selector) => {
             const image = document.querySelector(selector + ' .cardImageContainer');
-            const url = getComputedStyle(image).backgroundImage.replace(/^url\("?|"?\)$/g, '');
+            // The last layer is the image, under the black veil.
+            const url = getComputedStyle(image).backgroundImage.match(/url\("?([^")]+)"?\)\s*$/)[1];
             const natural = await new Promise((resolve, reject) => {
                 const img = new Image();
                 img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
@@ -387,7 +432,7 @@ test('home page: an image that is not 16:9 is shown whole, not cropped nor zoome
             return { natural, backgroundSize: getComputedStyle(image).backgroundSize, classes: image.className };
         }, card);
         assert.equal(layout.natural.width * 3, layout.natural.height * 4, JSON.stringify(layout));
-        assert.equal(layout.backgroundSize, 'contain');
+        assert.match(layout.backgroundSize, /^contain(, contain)*$/);
         assert.match(layout.classes, /\bcoveredImage coveredImage-contain\b/);
         assert.deepEqual(errors, []);
     } finally {
@@ -425,7 +470,7 @@ test('home page: the title of the section has the spacing of the "My media" sect
     }
 });
 
-test('the plugin has no style of its own: only the classes of the web client', async () => {
+test('the cards and the genre page use the classes of the web client; the plugin styles only the genre name', async () => {
     const { page, errors } = await openHome();
     try {
         // Classes with a rule in the style sheets of the page, classes of the native elements, classes of the plugin.
@@ -486,18 +531,25 @@ test('the plugin has no style of its own: only the classes of the web client', a
         const isPlugin = (c) => /^genresSection/.test(c);
         for (const c of [...home.ours, ...genre.ours]) {
             if (isPlugin(c)) {
-                // The classes of the plugin only identify its elements: no style for them.
-                assert.ok(!styled.has(c), 'styled class of the plugin: ' + c);
+                // The classes of the plugin only identify its elements. One exception: the cards of the section, to keep
+                // the "cardDefaultText" of their name readable and safe from the themes (genres-section.css).
+                if (c !== 'genresSection-card' && c !== 'genresSectionPlugin') {
+                    assert.ok(!styled.has(c), 'styled class of the plugin: ' + c);
+                }
             } else {
                 assert.ok(styled.has(c) || native.has(c), 'class unknown to the web client: ' + c);
             }
         }
-        // No style sheet nor style element of the plugin.
-        for (const sheet of [...home.sheets, ...genre.sheets]) {
-            assert.doesNotMatch(sheet, /GenresSection|genresSection/, sheet);
+        // The style sheet of the plugin only styles the "cardDefaultText" of the cards of the section.
+        const css = await (await jf.request('GET', '/GenresSection/client.css', { raw: true })).text();
+        for (const match of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}@]+)\{/g)) {
+            const selector = match[1].trim();
+            if (!selector.startsWith('supports')) {
+                for (const part of selector.split(',')) {
+                    assert.match(part.trim(), /^\.genresSectionPlugin \.genresSection-card \.cardImageContainer( > \.cardDefaultText(::before|::after)?)?$/, part);
+                }
+            }
         }
-        const css = await jf.request('GET', '/GenresSection/client.css', { raw: true });
-        assert.equal(css.status, 404);
         assert.deepEqual(errors, []);
     } finally {
         await page.close();

@@ -1,0 +1,27 @@
+/*
+ * Genres Section - home page section.
+ *
+ * Everything else comes from the classes of the web client. The name of the genre is a "cardDefaultText" of the web
+ * client in the image container (bold, centered). This file only gives it the proportions of the name that the server
+ * draws on the images of the libraries ("My media" cards, StripCollageBuilder of Jellyfin: white, bold, 112 px on a
+ * 960 px wide image, at most 90% of the width), and protects it from the themes that turn "cardDefaultText" into the
+ * placeholder of a missing image (ElegantFin makes it transparent and draws a "?").
+ */
+
+.genresSectionPlugin .genresSection-card .cardImageContainer {
+    container-type: inline-size;
+}
+
+.genresSectionPlugin .genresSection-card .cardImageContainer > .cardDefaultText {
+    font-size: calc(100cqi * 112 / 960);
+    color: #fff !important;
+    white-space: normal !important;
+    padding: 0 5% !important;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+}
+
+.genresSectionPlugin .genresSection-card .cardImageContainer > .cardDefaultText::before,
+.genresSectionPlugin .genresSection-card .cardImageContainer > .cardDefaultText::after {
+    content: none !important;
+}

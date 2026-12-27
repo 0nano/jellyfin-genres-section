@@ -14,9 +14,11 @@ L'extension est construite sur le [modèle officiel d'extension Jellyfin](https:
 - Section de cartes de genres sur l'accueil, à une position configurable parmi les sections existantes. Son titre a le
   même balisage que les titres de l'accueil, donc les mêmes espacements : `h2.sectionTitle.padded-left` comme « Mes
   médias » sur l'accueil de Jellyfin, ou dans un `sectionTitleContainer` comme les sections de Home Screen Sections.
-- Aucune feuille de style propre à l'extension : l'accueil et la page de genre n'utilisent que les classes CSS
-  compilées par jellyfin-web (cartes, sections, `innerCardFooter`, `coveredImage-contain`, `flex`, `padded-*`, `hide`…).
-  Les thèmes s'y appliquent donc comme aux pages de Jellyfin.
+- L'accueil et la page de genre sont construits avec les classes CSS compilées par jellyfin-web (cartes, sections,
+  `cardDefaultText`, `coveredImage-contain`, `flex`, `padded-*`, `hide`…) : les thèmes s'y appliquent comme aux pages
+  de Jellyfin. La seule feuille de style de l'extension ne vise que le nom du genre écrit sur les cartes : sa taille
+  (proportionnelle à la carte) et une protection contre les thèmes qui transforment `cardDefaultText` en « ? »
+  (ElegantFin).
 - Cartes construites avec les composants de jellyfin-web (`card overflowBackdropCard`, `cardBox`, `cardScalable`,
   `cardPadder-overflowBackdrop`, `cardText`, `emby-scroller`, `emby-itemscontainer`) : même taille, même effet au
   survol et mêmes boutons de défilement que les autres sections 16:9 de l'accueil, quelle que soit la taille de l'écran.
@@ -25,8 +27,10 @@ L'extension est construite sur le [modèle officiel d'extension Jellyfin](https:
 - L'image est toujours affichée en entier, sans être rognée ni zoomée, quelles que soient ses proportions (image en
   4:3, affiche…), avec la classe `coveredImage coveredImage-contain` de jellyfin-web : l'espace restant garde le fond
   par défaut des cartes.
-- Nom du genre écrit sur l'image, dans le bandeau sombre que Jellyfin affiche en bas de ses cartes (`innerCardFooter`,
-  `cardText`). C'est le seul texte de la carte : ni texte en dessous, ni icône. Il est compatible avec les thèmes comme
+- Nom du genre écrit en grand au centre de l'image, comme le nom des médiathèques sur les cartes « Mes médias ».
+  Le serveur dessine ces images (`StripCollageBuilder`) avec un voile noir sur l'image et le nom en blanc et en gras,
+  à 112 px sur 960 px de large : la carte reprend ce voile et ces proportions, avec la classe `cardDefaultText` de
+  jellyfin-web. C'est le seul texte de la carte : ni texte en dessous, ni icône. Il est compatible avec les thèmes comme
   ElegantFin, ce que vérifient les tests de bout en bout. Le texte fait partie de la page : il reste lisible si l'image
   manque ou ne se charge pas (fond par défaut de Jellyfin). Le nombre de films et de séries apparaît dans l'infobulle
   de la carte.
@@ -147,7 +151,7 @@ Le client web de Jellyfin n'offre pas d'API pour ajouter une section à l'accuei
 | `GET /GenresSection/Genres/{id}/Items` | utilisateur | Films et séries d'un genre, séparés. |
 | `POST /GenresSection/Analyze` | administrateur | Analyse des médiathèques pour une liste de genres. |
 | `GET /GenresSection/DefaultGenres` | administrateur | Genres par défaut. |
-| `GET /GenresSection/client.js` | public | Script ajouté au client web (section d'accueil et page de genre). Pas de feuille de style. |
+| `GET /GenresSection/client.js`, `client.css` | public | Script ajouté au client web (section d'accueil et page de genre) et style du nom des genres sur les cartes. |
 | `GET /GenresSection/Genre?id=…` | public | Ancienne adresse de la page de genre : redirige vers `web/#/genressection?genre=…`. |
 
 La page de genre n'a pas de route dans jellyfin-web. Pour une adresse inconnue, jellyfin-web affiche sa page
@@ -199,8 +203,8 @@ Les tests de bout en bout compilent File Transformation et Home Screen Sections 
 (ou depuis `FT_SOURCE` / `HSS_SOURCE`). Ils vérifient l'injection unique du script, l'analyse des genres, la séparation
 films/séries, l'affichage et la position de la section, la page de genre (dans le client web, mises en page moderne et
 legacy, cartes de la taille de celles de la bibliothèque Films sur ordinateur et téléphone, tri, retour, ancienne
-adresse, thème ElegantFin), les espacements du titre de la section (identiques à « Mes médias », avec ou sans Home Screen Sections), l'absence de style
-propre à l'extension (seules des classes de jellyfin-web sont utilisées), l'édition et la sauvegarde
+adresse, thème ElegantFin), les espacements du titre de la section (identiques à « Mes médias », avec ou sans Home Screen Sections), le style du nom des
+genres (identique au texte des cartes « Mes médias »), l'usage des seules classes de jellyfin-web, l'édition et la sauvegarde
 des paramètres depuis la page de configuration, et la persistance après redémarrage. Variables utiles :
 `JELLYFIN_IMAGE` (défaut `jellyfin/jellyfin:12.4`), `PORT` (défaut `8096`), `KEEP=1` pour garder le serveur démarré.
 Les captures d'écran et les journaux du serveur sont écrits dans `e2e/.work/<scénario>/`.
