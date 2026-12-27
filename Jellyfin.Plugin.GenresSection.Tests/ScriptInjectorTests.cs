@@ -8,12 +8,14 @@ public class ScriptInjectorTests
     private const string Html = "<!DOCTYPE html><html><head><title>Jellyfin</title></head><body><div id=\"reactRoot\"></div></body></html>";
 
     [Fact]
-    public void Inject_AddsTheScriptAndStyleBeforeTheEndOfHead()
+    public void Inject_AddsTheScriptOnlyBeforeTheEndOfHead()
     {
         var result = ScriptInjector.Inject(Html, "1.2.3.4");
 
         Assert.Contains("<script data-genres-section-plugin src=\"../GenresSection/client.js?v=1.2.3.4\" defer></script></head>", result, StringComparison.Ordinal);
-        Assert.Contains("<link rel=\"stylesheet\" data-genres-section-plugin href=\"../GenresSection/client.css?v=1.2.3.4\" />", result, StringComparison.Ordinal);
+        // No style sheet: the plugin only uses the classes of the web client.
+        Assert.DoesNotContain("<link", result, StringComparison.Ordinal);
+        Assert.DoesNotContain("client.css", result, StringComparison.Ordinal);
         Assert.StartsWith("<!DOCTYPE html><html><head><title>Jellyfin</title>", result, StringComparison.Ordinal);
     }
 

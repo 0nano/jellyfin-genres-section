@@ -30,11 +30,6 @@ public class GenresSectionController : ControllerBase
     /// </summary>
     internal static readonly string[] ClientScripts = ["genres-section.js", "genre-view.js"];
 
-    /// <summary>
-    /// The style sheets served as client.css, in order.
-    /// </summary>
-    internal static readonly string[] ClientStyles = ["genres-section.css", "genre-view.css"];
-
     private readonly GenreSectionService _service;
 
     /// <summary>
@@ -130,15 +125,6 @@ public class GenresSectionController : ControllerBase
     [AllowAnonymous]
     [Produces("application/javascript")]
     public ActionResult GetClientScript() => GetResources(ClientScripts, "application/javascript; charset=utf-8");
-
-    /// <summary>
-    /// Gets the style sheet added to the web client: the home section and the genre page.
-    /// </summary>
-    /// <returns>The style sheet.</returns>
-    [HttpGet("client.css")]
-    [AllowAnonymous]
-    [Produces("text/css")]
-    public ActionResult GetClientStyle() => GetResources(ClientStyles, "text/css; charset=utf-8");
 
     /// <summary>
     /// Address of the genre page of the previous versions: redirects to the genre page of the web client.

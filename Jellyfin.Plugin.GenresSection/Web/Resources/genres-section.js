@@ -215,15 +215,6 @@
     }
 
     /**
-     * Builds a card with the markup and classes of the cards of the web client (cardBuilder): "overflowBackdropCard"
-     * cards have the size of the other 16:9 cards of the home page (My media, Continue watching...), whatever the
-     * screen size, and get the same hover effect and text style.
-     *
-     * The name of the genre is written in large on the image, styled like the "cardDefaultText" of the web client (the
-     * text it shows on cards without image), and only there: no text under the card, no icon. The text is part of the page, not of
-     * the image: it stays when the image is missing or fails to load, on the default card background of the web client.
-     */
-    /**
      * TV layout of the web client (remote / arrow keys): its cards are then buttons that take the focus, and the focus
      * is shown by the web client and the themes (zoom "show-animation", border "show-focus").
      */
@@ -251,6 +242,14 @@
         return true;
     }
 
+    /**
+     * Builds a card with the markup and classes of the cards of the web client (cardBuilder), and only those: no style
+     * of the plugin. "overflowBackdropCard" cards have the size of the other 16:9 cards of the home page (My media,
+     * Continue watching...), whatever the screen size, and get the same hover and focus effects.
+     *
+     * The name of the genre is written on the image, in the footer the web client draws over images
+     * ("innerCardFooter"): it stays when the image is missing or fails to load, on the default card background.
+     */
     function createCard(api, card) {
         var tv = isTvLayout();
         var pageUrl = getGenrePageUrl(card);
@@ -282,9 +281,12 @@
 
         var url = getImageUrl(api, card.Image);
         var link = document.createElement(tv ? 'div' : 'a');
-        // The default background shows under the image, and alone when there is no image or it fails to load.
-        // Not "coveredImage": the image is shown whole (see below), not cropped to the card.
-        link.className = 'cardImageContainer cardContent genresSection-cardLink defaultCardBackground defaultCardBackground'
+        // Classes of the web client only:
+        // - "coveredImage coveredImage-contain": the image is shown whole (4:3 backdrop, poster...), neither cropped nor
+        //   zoomed;
+        // - "defaultCardBackground": the default background of the web client, around the image and alone when there
+        //   is no image or it fails to load.
+        link.className = 'cardImageContainer coveredImage coveredImage-contain cardContent defaultCardBackground defaultCardBackground'
             + ((hashCode(card.Id) % 5) + 1);
         if (!tv) {
             link.href = pageUrl;
@@ -292,30 +294,19 @@
             link.setAttribute('aria-label', label);
         }
         if (url) {
-            // The image is shown whole ("contain"): an image that is not 16:9 (4:3 backdrop, poster...) is neither
-            // cropped nor zoomed. Behind it, the same image blurred and darkened fills the rest of the card instead of
-            // empty bands. A shade above both keeps the title readable.
-            var cssUrl = 'url("' + url.replace(/"/g, '%22') + '")';
-            link.classList.add('genresSection-cardLink-image');
-            var fill = document.createElement('div');
-            fill.className = 'genresSection-cardFill';
-            fill.style.backgroundImage = cssUrl;
-            link.appendChild(fill);
-            var image = document.createElement('div');
-            image.className = 'genresSection-cardImage';
-            image.style.backgroundImage = cssUrl;
-            link.appendChild(image);
-            var shade = document.createElement('div');
-            shade.className = 'genresSection-cardShade';
-            link.appendChild(shade);
+            link.style.backgroundImage = 'url("' + url.replace(/"/g, '%22') + '")';
         }
+        // The name of the genre in the footer drawn on the image by the web client ("innerCardFooter", as on its cards
+        // with an overlay text): readable on any image, and shown even when the image is missing or fails to load.
+        var footer = document.createElement('div');
+        footer.className = 'innerCardFooter fullInnerCardFooter';
         var title = document.createElement('div');
-        // Not "cardDefaultText": themes style it as the placeholder of a missing image (ElegantFin draws a "?").
-        title.className = 'genresSection-cardTitle';
+        title.className = 'cardText cardTextCentered cardText-first';
         var titleBdi = document.createElement('bdi');
         titleBdi.textContent = card.Name;
         title.appendChild(titleBdi);
-        link.appendChild(title);
+        footer.appendChild(title);
+        link.appendChild(footer);
         scalable.appendChild(link);
 
         if (tv) {
@@ -349,22 +340,77 @@
      * menu and the multi-selection of the items container are disabled. Without the custom elements, the CSS falls
      * back on a native horizontal scroll.
      */
-    function renderSection(api, data) {
+    /**
+     * How the home page titles its sections without a "more" link, so that the title of the section has the same
+     * markup, hence the same spacing:
+     * - "plain": the web client ("My media", "Continue watching"...), an "h2.sectionTitle.padded-left" in the section;
+     * - "container": Home Screen Sections, an "h2.sectionTitle" in a "div.sectionTitleContainer.padded-left".
+     * Read from the other sections of the page; "plain" when none tells.
+     */
+    function getTitleStyle(container) {
+        for (var i = 0; i < container.children.length; i++) {
+            var child = container.children[i];
+            if (!isRealSection(child)) {
+                continue;
+            }
+            var titles = child.querySelectorAll('.sectionTitle');
+            for (var j = 0; j < titles.length; j++) {
+                var title = titles[j];
+                if (title.closest('a, button')) {
+                    continue;
+                }
+                if (title.parentNode === child) {
+                    return 'plain';
+                }
+                if (title.parentNode.classList.contains('sectionTitleContainer')) {
+                    return 'container';
+                }
+            }
+        }
+        return 'plain';
+    }
+
+    /**
+     * Gives the title of the section the markup of the given style (see getTitleStyle). Changes the title only, in
+     * place: the scroller is kept.
+     */
+    function applyTitleStyle(section, style) {
+        if (section.getAttribute('data-title-style') === style) {
+            return;
+        }
+        var title = section.querySelector('.sectionTitle') || section.querySelector('h2');
+        var holder = title.parentNode === section ? null : title.parentNode;
+        if (style === 'container') {
+            title.className = 'sectionTitle sectionTitle-cards';
+            if (!holder) {
+                holder = document.createElement('div');
+                holder.className = 'sectionTitleContainer sectionTitleContainer-cards padded-left';
+                section.insertBefore(holder, title);
+                holder.appendChild(title);
+            }
+        } else {
+            title.className = 'sectionTitle sectionTitle-cards padded-left';
+            if (holder) {
+                section.insertBefore(title, holder);
+                section.removeChild(holder);
+            }
+        }
+        section.setAttribute('data-title-style', style);
+    }
+
+    function renderSection(api, data, titleStyle) {
         var section = document.createElement('div');
         section.className = 'verticalSection ' + SECTION_CLASS;
         section.setAttribute('data-genres-section', 'true');
 
-        var titleContainer = document.createElement('div');
-        titleContainer.className = 'sectionTitleContainer sectionTitleContainer-cards padded-left';
         var title = document.createElement('h2');
-        title.className = 'sectionTitle sectionTitle-cards';
         title.textContent = data.Title;
-        titleContainer.appendChild(title);
-        section.appendChild(titleContainer);
+        section.appendChild(title);
+        applyTitleStyle(section, titleStyle);
 
         var holder = document.createElement('div');
-        holder.innerHTML = '<div is="emby-scroller" class="padded-top-focusscale padded-bottom-focusscale genresSection-scroller"'
-            + ' data-centerfocus="true"><div is="emby-itemscontainer" class="itemsContainer scrollSlider focuscontainer-x genresSection-items"'
+        holder.innerHTML = '<div is="emby-scroller" class="padded-top-focusscale padded-bottom-focusscale"'
+            + ' data-centerfocus="true"><div is="emby-itemscontainer" class="itemsContainer scrollSlider focuscontainer-x"'
             + ' data-multiselect="false" data-contextmenu="false"></div></div>';
         var scroller = holder.firstChild;
         var slider = scroller.firstChild;
@@ -461,11 +507,13 @@
             if (!section) {
                 // Only one section in the document.
                 removeSections(document);
-                section = renderSection(api, data);
+                section = renderSection(api, data, getTitleStyle(current));
                 section.setAttribute('data-user-id', userId);
                 section.setAttribute('data-version', String(data.__version));
                 section.setAttribute('data-layout-tv', String(isTvLayout()));
             }
+            // The other sections may be rendered or re-rendered after this one (Home Screen Sections).
+            applyTitleStyle(section, getTitleStyle(current));
             placeSection(current, section, data.Position);
             ensureItemsContainerApi(section);
             return true;
@@ -550,6 +598,7 @@
         findHomeContainer: findHomeContainer,
         placeSection: placeSection,
         renderSection: renderSection,
+        getTitleStyle: getTitleStyle,
         ensureSection: ensureSection,
         formatCounts: formatCounts,
         getGenrePageUrl: getGenrePageUrl,

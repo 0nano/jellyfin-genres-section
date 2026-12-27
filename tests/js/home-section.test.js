@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createHome, settle, sectionTitles, HSS_HOME, SECTION_DATA } = require('./helpers');
+const { createHome, settle, sectionTitles, readResource, HSS_HOME, SECTION_DATA } = require('./helpers');
 
 function container(document) {
     return document.querySelector('#homeTab .sections');
@@ -20,25 +20,62 @@ test('inserts the section at the configured position of the standard home page',
     assert.equal(document.querySelector('#favoritesTab .genresSectionPlugin'), null);
 });
 
+test('the title of the section has the markup of the titles of the home page, hence the same spacing', async () => {
+    // Web client: "h2.sectionTitle.padded-left" directly in the section, like "My media".
+    let home = createHome();
+    await settle();
+    let section = home.document.querySelector('.genresSectionPlugin');
+    assert.ok(section.querySelector(':scope > h2.sectionTitle.sectionTitle-cards.padded-left:first-child'));
+    assert.equal(section.querySelector('.sectionTitleContainer'), null);
+
+    // Home Screen Sections: the title in a "sectionTitleContainer", like its sections.
+    home = createHome({ body: HSS_HOME });
+    await settle();
+    section = home.document.querySelector('.genresSectionPlugin');
+    const title = section.querySelector(':scope > .sectionTitleContainer.sectionTitleContainer-cards.padded-left:first-child > h2.sectionTitle.sectionTitle-cards');
+    assert.ok(title);
+    assert.ok(!title.classList.contains('padded-left'));
+    assert.equal(title.textContent, 'Genres');
+
+    // The titles of the other sections change (sections rendered again): only the title follows, the cards are kept.
+    const scroller = section.querySelector('div[is="emby-scroller"]');
+    for (const holder of home.document.querySelectorAll('.sections > :not(.genresSectionPlugin) .sectionTitleContainer')) {
+        const h2 = holder.firstElementChild;
+        h2.classList.add('padded-left');
+        holder.parentNode.replaceChild(h2, holder);
+    }
+    await settle();
+    assert.equal(home.document.querySelector('.genresSectionPlugin'), section);
+    assert.equal(section.querySelector('div[is="emby-scroller"]'), scroller);
+    assert.ok(section.querySelector(':scope > h2.sectionTitle.sectionTitle-cards.padded-left:first-child'));
+    assert.equal(section.querySelector('.sectionTitleContainer'), null);
+    // A title inside a "more" link (recently added) does not tell: only the titles without link are compared.
+    const sections = home.document.querySelector('.sections');
+    const linked = home.document.createElement('div');
+    linked.className = 'verticalSection';
+    linked.innerHTML = '<div class="sectionTitleContainer padded-left"><a is="emby-linkbutton" class="sectionTitleTextButton"><h2 class="sectionTitle sectionTitle-cards">Latest</h2></a></div>';
+    sections.insertBefore(linked, sections.firstChild);
+    assert.equal(home.window.GenresSectionPlugin.getTitleStyle(sections), 'plain');
+});
+
 test('renders one card per genre with the card markup of the web client', async () => {
     const { document } = createHome();
     await settle();
 
     const cards = Array.from(document.querySelectorAll('.genresSection-card'));
     assert.deepEqual(cards.map((c) => c.getAttribute('data-genre-id')), ['action', 'horreur', 'science-fiction']);
-    assert.deepEqual(cards.map((c) => c.querySelector('.genresSection-cardTitle').textContent), ['Action', 'Horreur', 'Science-Fiction']);
+    assert.deepEqual(cards.map((c) => c.querySelector('.innerCardFooter .cardText').textContent), ['Action', 'Horreur', 'Science-Fiction']);
 
     // Same structure and classes as the 16:9 cards of the web client (cardBuilder): same size as the other sections.
     for (const card of cards) {
         assert.ok(card.matches('.card.overflowBackdropCard.card-hoverable'), card.className);
         assert.ok(card.querySelector(':scope > .cardBox.cardBox-bottompadded > .cardScalable > .cardPadder.cardPadder-overflowBackdrop'));
-        assert.ok(card.querySelector(':scope > .cardBox > .cardScalable > a.cardImageContainer.cardContent'));
-        // No text under the image (neither the name nor the counts), and no icon: only the title on the image.
-        assert.equal(card.querySelectorAll(':scope > .cardBox > .cardText').length, 0);
-        assert.equal(card.querySelector('.cardText-first, .cardText-secondary'), null);
-        assert.equal(card.querySelector('.cardImageIcon'), null);
+        assert.ok(card.querySelector(':scope > .cardBox > .cardScalable > a.cardImageContainer.coveredImage.coveredImage-contain.cardContent'));
+        // No text under the image (neither the name nor the counts), and no icon: only the name, on the image.
+        assert.equal(card.querySelectorAll(':scope > .cardBox > .cardText, :scope > .cardBox > .cardFooter').length, 0);
+        assert.equal(card.querySelector('.cardText-secondary, .cardImageIcon, .cardDefaultText'), null);
         assert.equal(card.querySelector('.cardPadder').childNodes.length, 0);
-        assert.equal(card.querySelectorAll('.cardText').length, 0);
+        assert.equal(card.querySelectorAll('.cardText').length, 1);
     }
     // The cards are in the scroller of the web client, like the other home sections.
     const section = document.querySelector('.genresSectionPlugin');
@@ -54,20 +91,15 @@ test('renders one card per genre with the card markup of the web client', async 
     assert.equal(await slider.resume({ refresh: true }), false);
 
     const link = (card) => card.querySelector('.cardImageContainer');
-    const image = (card) => card.querySelector('.cardImageContainer > .genresSection-cardImage');
-    assert.match(image(cards[0]).style.backgroundImage, /Items\/aaa\/Images\/Backdrop\?maxWidth=720&quality=90&tag=t1/);
-    assert.match(image(cards[2]).style.backgroundImage, /Items\/ccc\/Images\/Primary/);
-    assert.equal(image(cards[1]), null);
-    // The image is shown whole, not cropped to the card: no "coveredImage" (background-size: cover) of the web client.
+    // The image is the background of the image container, like on the cards of the web client; "coveredImage
+    // coveredImage-contain" of the web client shows it whole, neither cropped nor zoomed.
+    assert.match(link(cards[0]).style.backgroundImage, /Items\/aaa\/Images\/Backdrop\?maxWidth=720&quality=90&tag=t1/);
+    assert.match(link(cards[2]).style.backgroundImage, /Items\/ccc\/Images\/Primary/);
+    assert.equal(link(cards[1]).style.backgroundImage, '');
+    // Only the footer of the web client inside the image, with or without image.
     for (const card of cards) {
-        assert.ok(!link(card).classList.contains('coveredImage'));
-        assert.equal(link(card).style.backgroundImage, '');
+        assert.deepEqual(Array.from(link(card).children).map((e) => e.className), ['innerCardFooter fullInnerCardFooter']);
     }
-    // Layers of a card with an image: blurred fill, whole image, shade, then the title on top.
-    assert.deepEqual(Array.from(link(cards[0]).children).map((e) => e.className),
-        ['genresSection-cardFill', 'genresSection-cardImage', 'genresSection-cardShade', 'genresSection-cardTitle']);
-    assert.equal(cards[0].querySelector('.genresSection-cardFill').style.backgroundImage, image(cards[0]).style.backgroundImage);
-    assert.deepEqual(Array.from(link(cards[1]).children).map((e) => e.className), ['genresSection-cardTitle']);
     // The genre page is a route of the web client, like the links of its own cards.
     assert.equal(link(cards[0]).getAttribute('href'), '#/genressection?genre=action');
     // The counts are only in the tooltip.
@@ -75,33 +107,43 @@ test('renders one card per genre with the card markup of the web client', async 
     assert.equal(link(cards[0]).getAttribute('aria-label'), 'Action (12 films · 1 série)');
 });
 
-test('the name of the genre is written in large on the image, with or without image', async () => {
+test('the name of the genre is written on the image, in the footer of the web client, with or without image', async () => {
     const { document } = createHome();
     await settle();
 
     for (const card of document.querySelectorAll('.genresSection-card')) {
         const link = card.querySelector('.cardImageContainer');
-        // Inside the image container, as text of the page. Not the "cardDefaultText" of the web client, which themes
-        // restyle as the placeholder of a missing image (ElegantFin hides it and draws a "?").
-        const title = link.querySelector(':scope > .genresSection-cardTitle > bdi');
-        assert.equal(link.querySelector('.cardDefaultText, .cardText'), null);
+        // The footer the web client draws over images (dark band): readable on any image. Not "cardDefaultText",
+        // which themes restyle as the placeholder of a missing image (ElegantFin draws a "?").
+        const title = link.querySelector(':scope > .innerCardFooter.fullInnerCardFooter > .cardText.cardTextCentered.cardText-first > bdi');
         assert.ok(title, card.getAttribute('data-genre-id'));
         assert.equal(title.textContent.length > 0, true);
         assert.equal(link.textContent, title.textContent);
+        assert.equal(link.querySelector('.cardDefaultText'), null);
         // The default background of the web client is always there: it shows when the image is missing or fails.
         assert.match(link.className, /\bdefaultCardBackground defaultCardBackground[1-5]\b/);
     }
-    const horror = document.querySelector('.genresSection-card[data-genre-id="horreur"] .cardImageContainer');
-    assert.equal(horror.querySelector('.genresSection-cardImage'), null);
-    assert.ok(!horror.classList.contains('genresSection-cardLink-image'));
-    const action = document.querySelector('.genresSection-card[data-genre-id="action"] .cardImageContainer');
-    assert.ok(action.classList.contains('genresSection-cardLink-image'));
+});
+
+test('the plugin has no style of its own: only the classes of the web client', async () => {
+    const { document } = createHome();
+    await settle();
+    assert.throws(() => readResource('genres-section.css'), /ENOENT/);
+    assert.throws(() => readResource('genre-view.css'), /ENOENT/);
+    // The script sets no style but the image of the cards (like the web client).
+    for (const el of document.querySelectorAll('.genresSectionPlugin, .genresSectionPlugin *')) {
+        const style = el.getAttribute('style');
+        if (style) {
+            assert.match(style, /^background-image: url\("[^"]+"\);$/, el.className);
+        }
+    }
+    assert.equal(document.querySelector('style, link[rel=stylesheet]'), null);
 });
 
 test('uses English texts for an English web client', async () => {
     const home = createHome({ lang: 'en' });
     await settle();
-    assert.equal(home.document.querySelector('.genresSection-cardLink').title, 'Action (12 movies · 1 series)');
+    assert.equal(home.document.querySelector('.genresSection-card .cardImageContainer').title, 'Action (12 movies · 1 series)');
 });
 
 test('the section is not reloaded after a while on the home page', async () => {
@@ -132,7 +174,7 @@ test('the section is not reloaded after a while on the home page', async () => {
     await settle();
     assert.equal(api.calls.length, 2);
     assert.equal(document.querySelector('.genresSectionPlugin'), section);
-    assert.match(section.querySelector('.genresSection-cardImage').style.backgroundImage, /img1action/);
+    assert.match(section.querySelector('.cardImageContainer').style.backgroundImage, /img1action/);
 });
 
 test('the scroller of the web client is upgraded once: a misplaced section is rebuilt, never moved', async () => {
@@ -140,7 +182,7 @@ test('the scroller of the web client is upgraded once: a misplaced section is re
     const { document, window } = createHome({ body: VANILLA_EMPTY_FIRST(), embyScroller: true });
     await settle();
     let section = document.querySelector('.genresSectionPlugin');
-    assert.ok(section.querySelector('.genresSection-scroller').classList.contains('emby-scroller'));
+    assert.ok(section.querySelector('div[is="emby-scroller"]').classList.contains('emby-scroller'));
     assert.equal(section.querySelectorAll('.emby-scrollbuttons').length, 1);
     assert.deepEqual(sectionTitles(container(document)), ['Reprendre', '[GENRES]']);
 
@@ -380,7 +422,7 @@ test('TV layout: the cards are focusable buttons that the web client highlights'
     }
     assert.equal(card.querySelectorAll('a, button').length, 0);
     assert.equal(card.getAttribute('aria-label'), 'Horreur (1 film)');
-    assert.equal(card.querySelector('.genresSection-cardTitle').textContent, 'Horreur');
+    assert.equal(card.querySelector('.innerCardFooter .cardText').textContent, 'Horreur');
     card.focus();
     assert.equal(document.activeElement, card);
     card.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
@@ -413,7 +455,7 @@ test('genre names are rendered as text (no HTML injection)', async () => {
 
     assert.equal(document.querySelector('.genresSectionPlugin img'), null);
     assert.equal(document.querySelector('.genresSectionPlugin b'), null);
-    assert.equal(document.querySelector('.genresSection-cardTitle').textContent, '<img src=x onerror="window.hacked=1">');
+    assert.equal(document.querySelector('.genresSection-card .cardText').textContent, '<img src=x onerror="window.hacked=1">');
     assert.equal(window.hacked, undefined);
 });
 

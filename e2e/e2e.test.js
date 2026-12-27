@@ -130,11 +130,11 @@ test('the genre items separate movies and series', async () => {
 test('home page: the section is shown with its cards', async () => {
     const { page, errors } = await openHome();
     try {
-        const titles = await page.$$eval('#indexPage:not(.hide) .genresSection-cardTitle', (els) => els.map((e) => e.textContent));
+        const titles = await page.$$eval('#indexPage:not(.hide) .genresSection-card .innerCardFooter .cardText', (els) => els.map((e) => e.textContent));
         assert.ok(titles.includes('Horreur'));
         assert.ok(titles.includes('Science-Fiction'));
         assert.ok(!titles.includes('Aventure'));
-        const image = await page.$eval('.genresSection-card[data-genre-id="horreur"] .genresSection-cardImage', (e) => e.style.backgroundImage);
+        const image = await page.$eval('.genresSection-card[data-genre-id="horreur"] .cardImageContainer', (e) => e.style.backgroundImage);
         assert.match(image, /\/Items\/[0-9a-f]+\/Images\/(Backdrop|Thumb|Primary)/);
 
         if (SCENARIO === 'hss') {
@@ -169,7 +169,7 @@ test('home page: the section is shown with its cards', async () => {
             return {
                 ours: size(ours),
                 native: size(native),
-                upgraded: section.querySelector('.genresSection-scroller').classList.contains('emby-scroller'),
+                upgraded: section.querySelector('div[is="emby-scroller"]').classList.contains('emby-scroller'),
                 buttons: section.querySelectorAll('.emby-scrollbuttons').length
             };
         });
@@ -184,15 +184,17 @@ test('home page: the section is shown with its cards', async () => {
     }
 });
 
-/** Reads, in the page, how the title written on the image of each genre card is rendered. */
+/** Reads, in the page, how the name written on the image of each genre card is rendered. */
 function readCardTitles(page) {
     return page.evaluate(() => Array.from(document.querySelectorAll('#indexPage:not(.hide) .genresSectionPlugin .genresSection-card')).map((card) => {
         const link = card.querySelector('.cardImageContainer');
-        const title = link.querySelector('.genresSection-cardTitle');
+        const footer = link.querySelector(':scope > .innerCardFooter');
+        const title = footer.querySelector('.cardText');
         const style = getComputedStyle(title);
         const box = title.getBoundingClientRect();
+        const band = footer.getBoundingClientRect();
         const image = link.getBoundingClientRect();
-        // The element really drawn at the center of the title: the text is not hidden by anything.
+        // The element really drawn at the center of the name: the text is not hidden by anything.
         const x = box.left + box.width / 2;
         const y = box.top + box.height / 2;
         const inViewport = x >= 0 && y >= 0 && x < window.innerWidth && y < window.innerHeight;
@@ -200,33 +202,23 @@ function readCardTitles(page) {
         return {
             id: card.getAttribute('data-genre-id'),
             text: title.textContent,
-            // Everything written in the card, as displayed: only the title.
+            // Everything written in the card, as displayed: only the name.
             cardText: card.innerText.trim(),
-            textBelow: card.querySelectorAll(':scope > .cardBox > .cardText').length,
-            // A "missing image" icon added to the card (by the web client or a theme) is never displayed.
-            iconVisible: (() => {
-                const icon = document.createElement('span');
-                icon.className = 'cardImageIcon material-icons theaters';
-                card.querySelector('.cardPadder').appendChild(icon);
-                const visible = getComputedStyle(icon).display !== 'none';
-                icon.remove();
-                return visible;
-            })(),
-            secondary: card.querySelectorAll('.cardText-secondary').length,
-            fontSize: parseFloat(style.fontSize),
-            // Size of the normal text of the page.
-            baseFontSize: parseFloat(getComputedStyle(document.body).fontSize),
-            fontWeight: style.fontWeight,
-            color: style.color,
+            textBelow: card.querySelectorAll(':scope > .cardBox > .cardText, :scope > .cardBox > .cardFooter').length,
+            icons: card.querySelectorAll('.cardImageIcon, .cardDefaultText').length,
+            // Styles of the web client: its footer drawn over images, a dark band at the bottom, the full width.
+            bandBackground: getComputedStyle(footer).backgroundColor,
+            bandAtBottom: Math.abs(band.bottom - image.bottom) < 1.5,
+            bandFullWidth: Math.abs(band.left - image.left) < 1.5 && Math.abs(band.right - image.right) < 1.5,
             textAlign: style.textAlign,
+            color: style.color,
             visible: box.width > 0 && box.height > 0 && style.visibility === 'visible' && style.display !== 'none',
             inside: box.left >= image.left - 1 && box.right <= image.right + 1 && box.top >= image.top - 1 && box.bottom <= image.bottom + 1,
-            centered: Math.abs((box.left + box.right) / 2 - (image.left + image.right) / 2) < 3
-                && Math.abs((box.top + box.bottom) / 2 - (image.top + image.bottom) / 2) < 3,
             // Only checked for the cards in the viewport (the others are scrolled out of view).
             onTop: inViewport ? (hit === title || title.contains(hit)) : null,
             background: getComputedStyle(link).backgroundColor,
-            hasImage: !!link.querySelector('.genresSection-cardImage') && getComputedStyle(link.querySelector('.genresSection-cardImage')).backgroundImage !== 'none'
+            backgroundSize: getComputedStyle(link).backgroundSize,
+            hasImage: getComputedStyle(link).backgroundImage !== 'none'
         };
     }));
 }
@@ -238,13 +230,14 @@ function assertCardTitles(cards, expectImages) {
         const label = JSON.stringify(card);
         assert.equal(card.cardText, card.text, label);
         assert.equal(card.textBelow, 0, label);
-        assert.equal(card.iconVisible, false, label);
-        assert.equal(card.secondary, 0, label);
-        assert.ok(card.fontSize >= card.baseFontSize * 1.3, label);
-        assert.ok(Number(card.fontWeight) >= 700, label);
-        assert.equal(card.color, 'rgb(255, 255, 255)', label);
+        assert.equal(card.icons, 0, label);
+        assert.equal(card.bandBackground, 'rgba(0, 0, 0, 0.7)', label);
+        assert.ok(card.bandAtBottom && card.bandFullWidth, label);
         assert.equal(card.textAlign, 'center', label);
-        assert.ok(card.visible && card.inside && card.centered && card.onTop !== false, label);
+        assert.notEqual(card.color, 'rgba(0, 0, 0, 0)', label);
+        assert.ok(card.visible && card.inside && card.onTop !== false, label);
+        // "coveredImage coveredImage-contain" of the web client: the image is shown whole.
+        assert.equal(card.backgroundSize, 'contain', label);
         // Default background of the web client under the image (and alone without image).
         assert.notEqual(card.background, 'rgba(0, 0, 0, 0)', label);
         if (expectImages) {
@@ -253,7 +246,7 @@ function assertCardTitles(cards, expectImages) {
     }
 }
 
-test('home page: the genre name is written in large on the image of each card', async () => {
+test('home page: the genre name is written on the image of each card, in the footer of the web client', async () => {
     const { page, errors } = await openHome();
     try {
         await page.waitForFunction(() => document.querySelectorAll('.genresSectionPlugin .cardImageContainer').length > 0);
@@ -283,9 +276,7 @@ test('home page: the genre name fits the small cards of a phone', async () => {
     try {
         const cards = await readCardTitles(page);
         for (const card of cards) {
-            assert.ok(card.visible && card.inside && card.centered, JSON.stringify(card));
-            // Smaller than on a large screen, still clearly larger than the text under the card.
-            assert.ok(card.fontSize >= card.baseFontSize * 1.3, JSON.stringify(card));
+            assert.ok(card.visible && card.inside && card.bandAtBottom && card.bandFullWidth, JSON.stringify(card));
         }
         await page.screenshot({ path: path.join(OUTPUT, 'home-phone.png') });
     } finally {
@@ -320,7 +311,7 @@ test('home page: with the ElegantFin theme, the cards show only their title (no 
                     }
                 }
             }
-            const title = card.querySelector('.genresSection-cardTitle');
+            const title = card.querySelector('.innerCardFooter .cardText');
             return { text: card.innerText.trim(), title: title.textContent, color: getComputedStyle(title).color, generated };
         }));
         assert.ok(cards.length >= 5);
@@ -383,10 +374,9 @@ test('home page: an image that is not 16:9 is shown whole, not cropped nor zoome
         assert.ok(tr > tg + 50 && tr > tb + 50, 'red band at the top: ' + JSON.stringify(pixels));
         assert.ok(bb > br + 50 && bb > bg + 50, 'blue band at the bottom: ' + JSON.stringify(pixels));
 
-        // The image is the 4:3 backdrop, shown with "contain" over a blurred copy of itself.
+        // The image is the 4:3 backdrop, shown whole by the "coveredImage coveredImage-contain" classes of the web client.
         const layout = await page.evaluate(async (selector) => {
-            const element = document.querySelector(selector);
-            const image = element.querySelector('.genresSection-cardImage');
+            const image = document.querySelector(selector + ' .cardImageContainer');
             const url = getComputedStyle(image).backgroundImage.replace(/^url\("?|"?\)$/g, '');
             const natural = await new Promise((resolve, reject) => {
                 const img = new Image();
@@ -394,11 +384,120 @@ test('home page: an image that is not 16:9 is shown whole, not cropped nor zoome
                 img.onerror = reject;
                 img.src = url;
             });
-            return { natural, backgroundSize: getComputedStyle(image).backgroundSize, fill: !!element.querySelector('.genresSection-cardFill') };
+            return { natural, backgroundSize: getComputedStyle(image).backgroundSize, classes: image.className };
         }, card);
         assert.equal(layout.natural.width * 3, layout.natural.height * 4, JSON.stringify(layout));
         assert.equal(layout.backgroundSize, 'contain');
-        assert.equal(layout.fill, true);
+        assert.match(layout.classes, /\bcoveredImage coveredImage-contain\b/);
+        assert.deepEqual(errors, []);
+    } finally {
+        await page.close();
+    }
+});
+
+/** Offsets of a home section: from its top to its title, and from its title to its first card. */
+function sectionOffsets(page, selector) {
+    return page.evaluate((sel) => {
+        const section = typeof sel === 'string' ? document.querySelector(sel)
+            : Array.from(document.querySelectorAll('#indexPage:not(.hide) #homeTab .sections .verticalSection'))
+                .find((s) => s.querySelector('.sectionTitle') && s.querySelector('.sectionTitle').textContent.trim() === sel.title);
+        const title = section.querySelector('.sectionTitle');
+        const card = section.querySelector('.card');
+        const top = section.getBoundingClientRect().top;
+        return {
+            titleOffset: Math.round(title.getBoundingClientRect().top - top),
+            cardOffset: Math.round(card.getBoundingClientRect().top - title.getBoundingClientRect().top),
+            titleFont: getComputedStyle(title).fontSize,
+            titlePaddingLeft: getComputedStyle(title).paddingLeft
+        };
+    }, selector);
+}
+
+test('home page: the title of the section has the spacing of the "My media" section of the web client', async () => {
+    const { page } = await openHome({ viewport: { width: 1400, height: 1200 } });
+    try {
+        await page.waitForTimeout(1000);
+        const native = await sectionOffsets(page, { title: 'Mes médias' });
+        const ours = await sectionOffsets(page, '#indexPage:not(.hide) .genresSectionPlugin');
+        assert.deepEqual(ours, native);
+    } finally {
+        await page.close();
+    }
+});
+
+test('the plugin has no style of its own: only the classes of the web client', async () => {
+    const { page, errors } = await openHome();
+    try {
+        // Classes with a rule in the style sheets of the page, classes of the native elements, classes of the plugin.
+        const collect = (root) => page.evaluate((rootSelector) => {
+            const styled = new Set();
+            const walk = (rules) => {
+                for (const rule of rules) {
+                    if (rule.selectorText) {
+                        for (const match of rule.selectorText.matchAll(/\.([A-Za-z0-9_-]+)/g)) {
+                            styled.add(match[1]);
+                        }
+                    }
+                    if (rule.cssRules) {
+                        walk(rule.cssRules);
+                    }
+                }
+            };
+            for (const sheet of document.styleSheets) {
+                try {
+                    walk(sheet.cssRules);
+                } catch (e) {
+                    // Cross-origin style sheet.
+                }
+            }
+            const ours = new Set();
+            for (const el of document.querySelectorAll(rootSelector + ', ' + rootSelector + ' *')) {
+                el.classList.forEach((c) => ours.add(c));
+            }
+            const native = new Set();
+            for (const el of document.querySelectorAll('[class]')) {
+                if (!el.closest('.genresSectionPlugin, .genresSectionView')) {
+                    el.classList.forEach((c) => native.add(c));
+                }
+            }
+            return {
+                styled: Array.from(styled),
+                ours: Array.from(ours),
+                native: Array.from(native),
+                sheets: Array.from(document.querySelectorAll('link[rel=stylesheet], style')).map((e) => e.href || e.textContent.slice(0, 80))
+            };
+        }, root);
+
+        const views = await jf.request('GET', '/UserViews?userId=' + session.userId, { token: session.token });
+        const movies = views.Items.find((view) => view.CollectionType === 'movies');
+        const home = await collect('#indexPage:not(.hide) .genresSectionPlugin');
+        // Native elements of a library page: classes of the web client that only change its behaviour (no style).
+        await page.goto(jf.BASE + '/web/#/movies?topParentId=' + movies.Id);
+        await page.waitForSelector('.page:not(.hide) .itemsContainer .card', { timeout: 20000 });
+        const library = await collect('.genresSectionView');
+        await page.goto(jf.BASE + '/web/#/genressection?genre=science-fiction');
+        await page.waitForSelector(GENRE_CARDS, { timeout: 20000 });
+        const genre = await collect('#fallbackPage .genresSectionView');
+
+        const styled = new Set([...home.styled, ...library.styled, ...genre.styled]);
+        const native = new Set([...home.native, ...library.native, ...genre.native]);
+        // Message of the web client for an empty list (NoItemsMessage), not shown on these pages.
+        native.add('noItemsMessage');
+        const isPlugin = (c) => /^genresSection/.test(c);
+        for (const c of [...home.ours, ...genre.ours]) {
+            if (isPlugin(c)) {
+                // The classes of the plugin only identify its elements: no style for them.
+                assert.ok(!styled.has(c), 'styled class of the plugin: ' + c);
+            } else {
+                assert.ok(styled.has(c) || native.has(c), 'class unknown to the web client: ' + c);
+            }
+        }
+        // No style sheet nor style element of the plugin.
+        for (const sheet of [...home.sheets, ...genre.sheets]) {
+            assert.doesNotMatch(sheet, /GenresSection|genresSection/, sheet);
+        }
+        const css = await jf.request('GET', '/GenresSection/client.css', { raw: true });
+        assert.equal(css.status, 404);
         assert.deepEqual(errors, []);
     } finally {
         await page.close();
